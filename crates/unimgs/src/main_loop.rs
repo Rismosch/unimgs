@@ -62,65 +62,71 @@ pub fn run(mut god_object: GodObject) -> RisResult<()> {
 
         // translation
         if keyboard.is_hold(Scancode::W) {
-            camera.position += Vec3::FORWARD * translation_speed;
+            let axis = camera.orientation.rotate(Vec3::FORWARD);
+            camera.position += axis * translation_speed;
         }
 
         if keyboard.is_hold(Scancode::A) {
-            camera.position += Vec3::LEFT * translation_speed;
+            let axis = camera.orientation.rotate(Vec3::LEFT);
+            camera.position += axis * translation_speed;
         }
 
         if keyboard.is_hold(Scancode::S) {
-            camera.position += Vec3::BACKWARD * translation_speed;
+            let axis = camera.orientation.rotate(Vec3::BACKWARD);
+            camera.position += axis * translation_speed;
         }
 
         if keyboard.is_hold(Scancode::D) {
-            camera.position += Vec3::RIGHT * translation_speed;
+            let axis = camera.orientation.rotate(Vec3::RIGHT);
+            camera.position += axis * translation_speed;
         }
 
         if keyboard.is_hold(Scancode::Q) {
-            camera.position += Vec3::UP * translation_speed;
+            let axis = camera.orientation.rotate(Vec3::UP);
+            camera.position += axis * translation_speed;
         }
 
         if keyboard.is_hold(Scancode::E) {
-            camera.position += Vec3::DOWN * translation_speed;
+            let axis = camera.orientation.rotate(Vec3::DOWN);
+            camera.position += axis * translation_speed;
         }
 
         // rotation
         if keyboard.is_hold(Scancode::I) {
-            let rot = Quat::from_angle_axis(rotation_speed, Vec3::LEFT);
+            let axis = camera.orientation.rotate(Vec3::RIGHT);
+            let rot = Quat::from_angle_axis(rotation_speed, axis);
             camera.orientation = rot * camera.orientation
         }
 
         if keyboard.is_hold(Scancode::J) {
-            let rot = Quat::from_angle_axis(rotation_speed, Vec3::UP);
+            let axis = camera.orientation.rotate(Vec3::UP);
+            let rot = Quat::from_angle_axis(rotation_speed, axis);
             camera.orientation = rot * camera.orientation
         }
 
         if keyboard.is_hold(Scancode::K) {
-            let rot = Quat::from_angle_axis(rotation_speed, Vec3::RIGHT);
+            let axis = camera.orientation.rotate(Vec3::LEFT);
+            let rot = Quat::from_angle_axis(rotation_speed, axis);
             camera.orientation = rot * camera.orientation
         }
 
         if keyboard.is_hold(Scancode::L) {
-            let rot = Quat::from_angle_axis(rotation_speed, Vec3::DOWN);
+            let axis = camera.orientation.rotate(Vec3::DOWN);
+            let rot = Quat::from_angle_axis(rotation_speed, axis);
             camera.orientation = rot * camera.orientation
         }
 
         if keyboard.is_hold(Scancode::U) {
-            let rot = Quat::from_angle_axis(rotation_speed, Vec3::BACKWARD);
+            let axis = camera.orientation.rotate(Vec3::FORWARD);
+            let rot = Quat::from_angle_axis(rotation_speed, axis);
             camera.orientation = rot * camera.orientation
         }
 
         if keyboard.is_hold(Scancode::O) {
-            let rot = Quat::from_angle_axis(rotation_speed, Vec3::FORWARD);
+            let axis = camera.orientation.rotate(Vec3::BACKWARD);
+            let rot = Quat::from_angle_axis(rotation_speed, axis);
             camera.orientation = rot * camera.orientation
         }
-
-        ris_log::debug!(
-            "camera {:?} {:?}",
-            camera.position,
-            camera.orientation.angle_axis(),
-        );
 
         // gpu -----------------------------------------------------------------
         let args = GpuFrameArgs {

@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::path::PathBuf;
 
 use ash::vk;
@@ -12,6 +11,7 @@ use ris_gpu::frames_in_flight::RendererId;
 use ris_gpu::frames_in_flight::RendererRegisterer;
 use ris_gpu::swapchain::SwapchainEntry;
 use ris_gpu::transient_command::TransientCommandArgs;
+use ris_io::FatPtr;
 use ris_math::camera::Camera;
 use ris_math::matrix::Mat4;
 use ris_math::vector::Vec3;
@@ -115,6 +115,15 @@ pub struct SceneRenderer {
     pipeline_layout: vk::PipelineLayout,
     pub renderer_id: RendererId,
     frames: Vec<SceneFrame>,
+
+    // mesh
+    p_vertices: FatPtr,
+    p_normals: FatPtr,
+    p_uvs: FatPtr,
+    p_indices: FatPtr,
+    index_type: vk::IndexType,
+    index_count: u32,
+    mesh: Buffer,
 }
 
 pub struct SceneRendererArgs<'a> {
@@ -577,6 +586,84 @@ impl SceneRenderer {
             frames.push(frame);
         }
 
+        // create mesh
+        let vertices = vec![
+            Vec3(0.5, 1.0, -0.5),
+            Vec3(0.0, 1.0, 0.5),
+            Vec3(-0.5, 1.0, -0.5),
+        ];
+        let normals = vec![
+            Vec3::FORWARD,
+            Vec3::FORWARD,
+            Vec3::FORWARD,
+        ];
+        let uvs = vec![
+            Vec2(0.0, 0.0),
+            Vec2(0.0, 1.0),
+            Vec2(1.0, 1.0),
+        ];
+        let indices = vec![0, 1, 2];
+
+        let mut cursor = std::io::Cursor::new(vec![]);
+        let f = &mut cursor;
+
+        let vertices_pos = ris_io::seek(f, std::io::SeekFrom::Current(0))?;
+        for v in vertices {
+            ris_io::write_vec3(f, v)?;
+        }
+
+        let normals_pos = ris_io::seek(f, std::io::SeekFrom::Current(0))?;
+        for n in normals {
+            ris_io::write_vec3(f, n)?;
+        }
+
+        let uvs_pos = ris_io::seek(f, std::io::SeekFrom::Current(0))?;
+        for uv in uvs {
+            ris_io::write_vec2(f, uv)?;
+        }
+
+        let indices_pos = ris_io::seek(f, std::io::SeekFrom::Current(0))?;
+        for i in indices.clone() {
+            ris_io::write_u32(f, i)?;
+        }
+
+        let end_pos = ris_io::seek(f, std::io::SeekFrom::Current(0))?;
+        let index_type = vk::IndexType::UINT32;
+        let index_count = indices.len() as u32;
+
+        let p_vertices = FatPtr::begin_end(vertices_pos, normals_pos)?;
+        let p_normals = FatPtr::begin_end(normals_pos, uvs_pos)?;
+        let p_uvs = FatPtr::begin_end(uvs_pos, indices_pos)?;
+        let p_indices = FatPtr::begin_end(indices_pos, end_pos)?;
+
+        let data = cursor.into_inner();
+
+        let staging = Buffer::alloc_staging(
+            device,
+            data.len(),
+            physical_device_memory_properties,
+        )?;
+
+        let mesh_buffer = Buffer::alloc_local(
+            device,
+            data.len(),
+            vk::BufferUsageFlags::TRANSFER_DST | vk::BufferUsageFlags::VERTEX_BUFFER | vk::BufferUsageFlags::INDEX_BUFFER,
+            physical_device_memory_properties,
+        )?;
+
+        ris_gpu::io::write_to_buffer(ris_gpu::io::Args {
+            transient_command_args: TransientCommandArgs {
+                device: device.clone(),
+                queue: *graphics_queue,
+                command_pool: *transient_command_pool,
+            },
+            values: data,
+            gpu_object: &mesh_buffer,
+            staging: &staging,
+        })?;
+
+        unsafe {staging.free(&device)};
+
         // finalize
         Ok(Self {
             descriptor_set_layout,
@@ -586,6 +673,15 @@ impl SceneRenderer {
             pipeline_layout,
             renderer_id,
             frames,
+
+            // mesh
+            p_vertices,
+            p_normals,
+            p_uvs,
+            p_indices,
+            index_type,
+            index_count,
+            mesh: mesh_buffer,
         })
     }
 
@@ -780,72 +876,43 @@ impl SceneRenderer {
                 &[],
             );
 
-            //for mesh_renderer_component in scene.mesh_renderer_components.iter() {
-            //    let mut aref_mut = mesh_renderer_component.borrow_mut();
-            //    if !aref_mut.is_alive {
-            //        continue;
-            //    }
+            let model = Mat4::default();
+            let push_constants = PushConstants { model };
+            let push_constants_ptr = &push_constants as *const PushConstants as *const u8;
+            let size = std::mem::size_of::<PushConstants>();
+            let push_constants_bytes = std::slice::from_raw_parts(push_constants_ptr, size);
 
-            //    if let Some(to_allocate) = aref_mut.poll_asset_id_to_allocate() {
-            //        let lookup_id = mesh_lookup.alloc(to_allocate);
-            //        aref_mut.set_lookup_id(lookup_id);
-            //    }
+            device.cmd_push_constants(
+                command_buffer,
+                self.pipeline_layout,
+                vk::ShaderStageFlags::VERTEX,
+                0,
+                push_constants_bytes,
+            );
 
-            //    let Some(lookup_id) = aref_mut.lookup_id() else {
-            //        continue;
-            //    };
+            device.cmd_bind_vertex_buffers(
+                command_buffer,
+                0,
+                &[
+                    self.mesh.buffer,
+                    self.mesh.buffer,
+                    self.mesh.buffer,
+                ],
+                &[
+                    self.p_vertices.addr,
+                    self.p_normals.addr,
+                    self.p_uvs.addr,
+                ],
+            );
 
-            //    let Some(mesh) = mesh_lookup.get(
-            //        TransientCommandArgs {
-            //            device: device.clone(),
-            //            queue: *graphics_queue,
-            //            command_pool: *transient_command_pool,
-            //        },
-            //        physical_device_memory_properties,
-            //        lookup_id,
-            //    ) else {
-            //        continue;
-            //    };
+            device.cmd_bind_index_buffer(
+                command_buffer,
+                self.mesh.buffer,
+                self.p_indices.addr,
+                self.index_type,
+            );
 
-            //    let game_object = aref_mut.game_object();
-            //    if game_object.is_active_in_hierarchy(scene) != Ok(true) {
-            //        continue;
-            //    }
-
-            //    let Ok(model) = game_object.model(scene) else {
-            //        continue;
-            //    };
-
-            //    let push_constants = PushConstants { model };
-
-            //    let push_constants_ptr = &push_constants as *const PushConstants as *const u8;
-            //    let size = std::mem::size_of::<PushConstants>();
-            //    let push_constants_bytes = std::slice::from_raw_parts(push_constants_ptr, size);
-
-            //    device.cmd_push_constants(
-            //        command_buffer,
-            //        self.pipeline_layout,
-            //        vk::ShaderStageFlags::VERTEX,
-            //        0,
-            //        push_constants_bytes,
-            //    );
-
-            //    device.cmd_bind_vertex_buffers(
-            //        command_buffer,
-            //        0,
-            //        &mesh.vertex_buffers()?,
-            //        &mesh.vertex_offsets()?,
-            //    );
-
-            //    device.cmd_bind_index_buffer(
-            //        command_buffer,
-            //        mesh.index_buffer()?,
-            //        mesh.index_offset()?,
-            //        mesh.index_type()?,
-            //    );
-
-            //    device.cmd_draw_indexed(command_buffer, mesh.index_count()?, 1, 0, 0, 0);
-            //}
+            device.cmd_draw_indexed(command_buffer, self.index_count, 1, 0, 0, 0);
 
             device.cmd_end_render_pass(command_buffer);
             device.end_command_buffer(command_buffer)?;
