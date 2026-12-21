@@ -1,9 +1,8 @@
+use std::path::Path;
+use std::path::PathBuf;
+
 use ash::vk;
 
-use ris_asset::RisGodAsset;
-use ris_asset::codecs::qoi;
-use ris_asset::lookup::ris_mesh_lookup::MeshLookup;
-use ris_data::ecs::scene::Scene;
 use ris_error::prelude::*;
 use ris_gpu::buffer::Buffer;
 use ris_gpu::core::VulkanCore;
@@ -12,11 +11,56 @@ use ris_gpu::frames_in_flight::FrameInFlight;
 use ris_gpu::frames_in_flight::RendererId;
 use ris_gpu::frames_in_flight::RendererRegisterer;
 use ris_gpu::swapchain::SwapchainEntry;
-use ris_gpu::texture::Texture;
-use ris_gpu::texture::TextureCreateInfo;
 use ris_gpu::transient_command::TransientCommandArgs;
 use ris_math::camera::Camera;
 use ris_math::matrix::Mat4;
+use ris_math::vector::Vec3;
+use ris_math::vector::Vec2;
+
+pub const VERTEX_BINDING_DESCRIPTIONS: [vk::VertexInputBindingDescription; 3] = [
+    // vertex
+    vk::VertexInputBindingDescription {
+        binding: 0,
+        stride: std::mem::size_of::<Vec3>() as u32,
+        input_rate: vk::VertexInputRate::VERTEX,
+    },
+    // normal
+    vk::VertexInputBindingDescription {
+        binding: 1,
+        stride: std::mem::size_of::<Vec3>() as u32,
+        input_rate: vk::VertexInputRate::VERTEX,
+    },
+    // uv
+    vk::VertexInputBindingDescription {
+        binding: 2,
+        stride: std::mem::size_of::<Vec2>() as u32,
+        input_rate: vk::VertexInputRate::VERTEX,
+    },
+];
+
+pub const VERTEX_ATTRIBUTE_DESCRIPTIONS: [vk::VertexInputAttributeDescription; 3] = [
+    // vertex
+    vk::VertexInputAttributeDescription {
+        location: 0,
+        binding: 0,
+        format: vk::Format::R32G32B32_SFLOAT,
+        offset: 0,
+    },
+    // normal
+    vk::VertexInputAttributeDescription {
+        location: 1,
+        binding: 1,
+        format: vk::Format::R32G32B32_SFLOAT,
+        offset: 0,
+    },
+    // uv
+    vk::VertexInputAttributeDescription {
+        location: 2,
+        binding: 2,
+        format: vk::Format::R32G32_SFLOAT,
+        offset: 0,
+    },
+];
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
@@ -71,8 +115,6 @@ pub struct SceneRenderer {
     pipeline_layout: vk::PipelineLayout,
     pub renderer_id: RendererId,
     frames: Vec<SceneFrame>,
-    texture: Texture,
-    pub mesh_lookup: Option<MeshLookup>,
 }
 
 pub struct SceneRendererArgs<'a> {
@@ -80,7 +122,6 @@ pub struct SceneRendererArgs<'a> {
     pub swapchain_entry: &'a SwapchainEntry,
     pub window_drawable_size: (u32, u32),
     pub camera: &'a Camera,
-    //pub scene: &'a Scene,
     pub frame_in_flight: &'a FrameInFlight,
 }
 
@@ -101,11 +142,6 @@ impl SceneRenderer {
             device.destroy_pipeline(self.pipeline, None);
             device.destroy_pipeline_layout(self.pipeline_layout, None);
             device.destroy_render_pass(self.render_pass, None);
-
-            self.texture.free(device);
-            if let Some(mut mesh_lookup) = self.mesh_lookup.take() {
-                mesh_lookup.free(device);
-            }
         }
     }
 
@@ -130,37 +166,6 @@ impl SceneRenderer {
         };
         let physical_device_properties =
             unsafe { instance.get_physical_device_properties(suitable_device.physical_device) };
-
-        // texture
-        let texture_asset_id = god_asset.texture.clone();
-        let content = ris_asset::load_raw_async(texture_asset_id.clone()).wait()?;
-        let (pixels, desc) = qoi::decode(&content, None)?;
-
-        let pixels_rgba = match desc.channels {
-            qoi::Channels::RGB => ris_asset::util::add_alpha_channel(&pixels)?,
-            qoi::Channels::RGBA => pixels,
-        };
-
-        let staging =
-            Buffer::alloc_staging(device, pixels_rgba.len(), physical_device_memory_properties)?;
-
-        let texture = Texture::alloc(TextureCreateInfo {
-            transient_command_args: TransientCommandArgs {
-                device: device.clone(),
-                queue: *graphics_queue,
-                command_pool: *transient_command_pool,
-            },
-            staging: &staging,
-            physical_device_memory_properties,
-            physical_device_properties,
-            width: desc.width as usize,
-            height: desc.height as usize,
-            format: vk::Format::R8G8B8A8_SRGB,
-            filter: vk::Filter::LINEAR,
-            pixels: &pixels_rgba,
-        })?;
-
-        unsafe { staging.free(device) };
 
         // push constants
         let push_constant_range = [vk::PushConstantRange {
@@ -241,11 +246,18 @@ impl SceneRenderer {
         ris_error::assert!(descriptor_sets.len() == total_descriptor_set_count)?;
 
         // shaders
-        let vs_asset_future = ris_asset::load_raw_async(god_asset.default_vert_spv.clone());
-        let fs_asset_future = ris_asset::load_raw_async(god_asset.default_frag_spv.clone());
+        let cargo_root = std::env::var("CARGO_MANIFEST_DIR")?;
+        let vs_path = PathBuf::from(&cargo_root)
+            .join("target")
+            .join("shader")
+            .join("default.vert.spv");
+        let fs_path = PathBuf::from(&cargo_root)
+            .join("target")
+            .join("shader")
+            .join("default.frag.spv");
 
-        let vs_bytes = vs_asset_future.wait()?;
-        let fs_bytes = fs_asset_future.wait()?;
+        let vs_bytes = std::fs::read(vs_path)?;
+        let fs_bytes = std::fs::read(fs_path)?;
 
         let vs_module = ris_gpu::shader::create_module(device, &vs_bytes)?;
         let fs_module = ris_gpu::shader::create_module(device, &fs_bytes)?;
@@ -273,8 +285,8 @@ impl SceneRenderer {
         ];
 
         // pipeline
-        let vertex_binding_descriptions = ris_asset_data::mesh::VERTEX_BINDING_DESCRIPTIONS;
-        let vertex_attribute_descriptions = ris_asset_data::mesh::VERTEX_ATTRIBUTE_DESCRIPTIONS;
+        let vertex_binding_descriptions = VERTEX_BINDING_DESCRIPTIONS;
+        let vertex_attribute_descriptions = VERTEX_ATTRIBUTE_DESCRIPTIONS;
 
         let vertex_input_state = [vk::PipelineVertexInputStateCreateInfo {
             s_type: vk::StructureType::PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
@@ -565,12 +577,7 @@ impl SceneRenderer {
             frames.push(frame);
         }
 
-        // lookup
-        let mesh_lookup = match mesh_lookup {
-            Some(mesh_lookup) => Some(mesh_lookup),
-            None => Some(MeshLookup::default()),
-        };
-
+        // finalize
         Ok(Self {
             descriptor_set_layout,
             descriptor_pool,
@@ -579,8 +586,6 @@ impl SceneRenderer {
             pipeline_layout,
             renderer_id,
             frames,
-            texture,
-            mesh_lookup,
         })
     }
 
@@ -590,7 +595,6 @@ impl SceneRenderer {
             swapchain_entry,
             window_drawable_size,
             camera,
-            scene,
             frame_in_flight,
         } = args;
 
@@ -619,11 +623,6 @@ impl SceneRenderer {
             descriptor_mapped_memory,
             descriptor_set,
         } = &mut self.frames[frame_in_flight.index];
-
-        let mesh_lookup = self.mesh_lookup.as_mut().ris_expect("the mesh to exist")?;
-
-        // clean up
-        mesh_lookup.free_unused_meshes(device)?;
 
         // command buffer
         let command_buffer = frame_in_flight.primary_command_buffer(self.renderer_id);
@@ -736,11 +735,12 @@ impl SceneRenderer {
                 range: std::mem::size_of::<UniformBufferObject>() as vk::DeviceSize,
             }];
 
-            let descriptor_image_info = [vk::DescriptorImageInfo {
-                sampler: self.texture.sampler,
-                image_view: self.texture.view,
-                image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-            }];
+            //let descriptor_image_info = [vk::DescriptorImageInfo {
+            //    sampler: self.texture.sampler,
+            //    image_view: self.texture.view,
+            //    image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            //}];
+            let descriptor_image_info = [];
 
             let write_descriptor_sets = [
                 vk::WriteDescriptorSet {
@@ -780,72 +780,72 @@ impl SceneRenderer {
                 &[],
             );
 
-            for mesh_renderer_component in scene.mesh_renderer_components.iter() {
-                let mut aref_mut = mesh_renderer_component.borrow_mut();
-                if !aref_mut.is_alive {
-                    continue;
-                }
+            //for mesh_renderer_component in scene.mesh_renderer_components.iter() {
+            //    let mut aref_mut = mesh_renderer_component.borrow_mut();
+            //    if !aref_mut.is_alive {
+            //        continue;
+            //    }
 
-                if let Some(to_allocate) = aref_mut.poll_asset_id_to_allocate() {
-                    let lookup_id = mesh_lookup.alloc(to_allocate);
-                    aref_mut.set_lookup_id(lookup_id);
-                }
+            //    if let Some(to_allocate) = aref_mut.poll_asset_id_to_allocate() {
+            //        let lookup_id = mesh_lookup.alloc(to_allocate);
+            //        aref_mut.set_lookup_id(lookup_id);
+            //    }
 
-                let Some(lookup_id) = aref_mut.lookup_id() else {
-                    continue;
-                };
+            //    let Some(lookup_id) = aref_mut.lookup_id() else {
+            //        continue;
+            //    };
 
-                let Some(mesh) = mesh_lookup.get(
-                    TransientCommandArgs {
-                        device: device.clone(),
-                        queue: *graphics_queue,
-                        command_pool: *transient_command_pool,
-                    },
-                    physical_device_memory_properties,
-                    lookup_id,
-                ) else {
-                    continue;
-                };
+            //    let Some(mesh) = mesh_lookup.get(
+            //        TransientCommandArgs {
+            //            device: device.clone(),
+            //            queue: *graphics_queue,
+            //            command_pool: *transient_command_pool,
+            //        },
+            //        physical_device_memory_properties,
+            //        lookup_id,
+            //    ) else {
+            //        continue;
+            //    };
 
-                let game_object = aref_mut.game_object();
-                if game_object.is_active_in_hierarchy(scene) != Ok(true) {
-                    continue;
-                }
+            //    let game_object = aref_mut.game_object();
+            //    if game_object.is_active_in_hierarchy(scene) != Ok(true) {
+            //        continue;
+            //    }
 
-                let Ok(model) = game_object.model(scene) else {
-                    continue;
-                };
+            //    let Ok(model) = game_object.model(scene) else {
+            //        continue;
+            //    };
 
-                let push_constants = PushConstants { model };
+            //    let push_constants = PushConstants { model };
 
-                let push_constants_ptr = &push_constants as *const PushConstants as *const u8;
-                let size = std::mem::size_of::<PushConstants>();
-                let push_constants_bytes = std::slice::from_raw_parts(push_constants_ptr, size);
+            //    let push_constants_ptr = &push_constants as *const PushConstants as *const u8;
+            //    let size = std::mem::size_of::<PushConstants>();
+            //    let push_constants_bytes = std::slice::from_raw_parts(push_constants_ptr, size);
 
-                device.cmd_push_constants(
-                    command_buffer,
-                    self.pipeline_layout,
-                    vk::ShaderStageFlags::VERTEX,
-                    0,
-                    push_constants_bytes,
-                );
+            //    device.cmd_push_constants(
+            //        command_buffer,
+            //        self.pipeline_layout,
+            //        vk::ShaderStageFlags::VERTEX,
+            //        0,
+            //        push_constants_bytes,
+            //    );
 
-                device.cmd_bind_vertex_buffers(
-                    command_buffer,
-                    0,
-                    &mesh.vertex_buffers()?,
-                    &mesh.vertex_offsets()?,
-                );
+            //    device.cmd_bind_vertex_buffers(
+            //        command_buffer,
+            //        0,
+            //        &mesh.vertex_buffers()?,
+            //        &mesh.vertex_offsets()?,
+            //    );
 
-                device.cmd_bind_index_buffer(
-                    command_buffer,
-                    mesh.index_buffer()?,
-                    mesh.index_offset()?,
-                    mesh.index_type()?,
-                );
+            //    device.cmd_bind_index_buffer(
+            //        command_buffer,
+            //        mesh.index_buffer()?,
+            //        mesh.index_offset()?,
+            //        mesh.index_type()?,
+            //    );
 
-                device.cmd_draw_indexed(command_buffer, mesh.index_count()?, 1, 0, 0, 0);
-            }
+            //    device.cmd_draw_indexed(command_buffer, mesh.index_count()?, 1, 0, 0, 0);
+            //}
 
             device.cmd_end_render_pass(command_buffer);
             device.end_command_buffer(command_buffer)?;

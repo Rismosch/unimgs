@@ -66,7 +66,7 @@ impl Keyboard {
 
     pub fn is_down(&self, scancode: Scancode) -> bool {
         let prev = self.prev[scancode as usize];
-        let next = self.prev[scancode as usize];
+        let next = self.next[scancode as usize];
 
         !prev && next
     }
@@ -79,7 +79,7 @@ impl Keyboard {
 
     pub fn is_up(&self, scancode: Scancode) -> bool {
         let prev = self.prev[scancode as usize];
-        let next = self.prev[scancode as usize];
+        let next = self.next[scancode as usize];
 
         prev && !next
     }

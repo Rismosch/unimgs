@@ -7,6 +7,7 @@ edition = "2024"
 members = [ 
     "crates/ris_error",
     "crates/ris_gpu",
+    "crates/ris_io",
     "crates/ris_log",
     "crates/ris_math",
     "crates/ris_ptr",
@@ -18,6 +19,7 @@ members = [
 # internal
 ris_error = { path = "crates/ris_error" }
 ris_gpu = { path = "crates/ris_gpu" }
+ris_io = { path = "crates/ris_io" }
 ris_log = { path = "crates/ris_log" }
 ris_math = { path = "crates/ris_math" }
 ris_ptr = { path = "crates/ris_ptr" }

@@ -1,14 +1,27 @@
+use std::f32::consts::FRAC_PI_2;
+use std::time::Instant;
+
+use ris_math::quaternion::Quat;
+use ris_math::vector::Vec3;
 use sdl2::event::Event;
 use sdl2::event::WindowEvent;
+use sdl2::keyboard::Scancode;
 
 use ris_error::prelude::*;
 
 use crate::god_object::GodObject;
+use crate::gpu_frame::GpuFrameArgs;
 
 pub fn run(mut god_object: GodObject) -> RisResult<()> {
     let mut is_running = true;
 
+    let mut prev_instant = Instant::now();
+
     while is_running {
+        let next_instant = Instant::now();
+        let delta_time = next_instant - prev_instant;
+        prev_instant = next_instant;
+
         // event pump
         god_object.keyboard.pre_events();
 
@@ -34,12 +47,88 @@ pub fn run(mut god_object: GodObject) -> RisResult<()> {
             god_object.keyboard_util.mod_state(),
         );
 
-        // logic
-        let k = &god_object.keyboard;
+        // logic ---------------------------------------------------------------
+        let translation_speed = 1.0 * delta_time.as_secs_f32();
+        let rotation_speed = FRAC_PI_2 * delta_time.as_secs_f32();
 
-        if k.is_down(sdl2::keyboard::Scancode::A) {
-            ris_log::debug!("a");
+        let camera = &mut god_object.camera;
+        let keyboard = &god_object.keyboard;
+
+        // reset
+        if keyboard.is_down(Scancode::Space) || keyboard.is_down(Scancode::Return) {
+            camera.position = Default::default();
+            camera.orientation = Default::default();
         }
+
+        // translation
+        if keyboard.is_hold(Scancode::W) {
+            camera.position += Vec3::FORWARD * translation_speed;
+        }
+
+        if keyboard.is_hold(Scancode::A) {
+            camera.position += Vec3::LEFT * translation_speed;
+        }
+
+        if keyboard.is_hold(Scancode::S) {
+            camera.position += Vec3::BACKWARD * translation_speed;
+        }
+
+        if keyboard.is_hold(Scancode::D) {
+            camera.position += Vec3::RIGHT * translation_speed;
+        }
+
+        if keyboard.is_hold(Scancode::Q) {
+            camera.position += Vec3::UP * translation_speed;
+        }
+
+        if keyboard.is_hold(Scancode::E) {
+            camera.position += Vec3::DOWN * translation_speed;
+        }
+
+        // rotation
+        if keyboard.is_hold(Scancode::I) {
+            let rot = Quat::from_angle_axis(rotation_speed, Vec3::LEFT);
+            camera.orientation = rot * camera.orientation
+        }
+
+        if keyboard.is_hold(Scancode::J) {
+            let rot = Quat::from_angle_axis(rotation_speed, Vec3::UP);
+            camera.orientation = rot * camera.orientation
+        }
+
+        if keyboard.is_hold(Scancode::K) {
+            let rot = Quat::from_angle_axis(rotation_speed, Vec3::RIGHT);
+            camera.orientation = rot * camera.orientation
+        }
+
+        if keyboard.is_hold(Scancode::L) {
+            let rot = Quat::from_angle_axis(rotation_speed, Vec3::DOWN);
+            camera.orientation = rot * camera.orientation
+        }
+
+        if keyboard.is_hold(Scancode::U) {
+            let rot = Quat::from_angle_axis(rotation_speed, Vec3::BACKWARD);
+            camera.orientation = rot * camera.orientation
+        }
+
+        if keyboard.is_hold(Scancode::O) {
+            let rot = Quat::from_angle_axis(rotation_speed, Vec3::FORWARD);
+            camera.orientation = rot * camera.orientation
+        }
+
+        ris_log::debug!(
+            "camera {:?} {:?}",
+            camera.position,
+            camera.orientation.angle_axis(),
+        );
+
+        // gpu -----------------------------------------------------------------
+        let args = GpuFrameArgs {
+            delta_time,
+            camera: &mut god_object.camera,
+            event_window_resized: &mut god_object.event_window_resized,
+        };
+        god_object.gpu_frame.run(args)?;
     }
 
     Ok(())

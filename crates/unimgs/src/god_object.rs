@@ -1,4 +1,7 @@
-use sdl2::video::Window;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
+
 use sdl2::EventPump;
 use sdl2::keyboard::KeyboardUtil;
 
@@ -6,6 +9,7 @@ use ris_error::prelude::*;
 use ris_gpu::core::VulkanCore;
 use ris_math::camera::Camera;
 
+use crate::glsl_to_spirv_importer;
 use crate::keyboard::Keyboard;
 use crate::gpu_frame::GpuFrame;
 use crate::gpu_frame::Renderer;
@@ -20,8 +24,6 @@ pub struct GodObject {
 
     // gpu
     pub gpu_frame: GpuFrame,
-
-    // other
     pub camera: Camera,
     pub event_window_resized: Option<(u32, u32)>,
 }
@@ -36,15 +38,33 @@ impl GodObject {
             .map_err(|e| ris_error::new_error!("failed to get event pump: {}", e))?;
         let keyboard_util = sdl_context.keyboard();
 
+        // keyboard
+        let keyboard = Keyboard::new();
+
+        // compile shader
+        let cargo_root = std::env::var("CARGO_MANIFEST_DIR")?;
+        let source = PathBuf::from(&cargo_root)
+            .join("shader")
+            .join("default.glsl");
+        let target_dir = PathBuf::from(&cargo_root)
+            .join("target")
+            .join("shader");
+
+        glsl_to_spirv_importer::import(
+            source,
+            target_dir,
+            None::<&Path>,
+        )?;
+
         // video
         let video_subsystem = sdl_context
             .video()
             .map_err(|e| ris_error::new_error!("failed to get video subsystem: {}", e))?;
 
         let window = video_subsystem
-            .window("ris_engine", 640, 480)
+            .window("? fps", 640, 480)
             .resizable()
-            .maximized()
+            //.maximized()
             .position_centered()
             .vulkan()
             .build()?;
@@ -53,13 +73,11 @@ impl GodObject {
         let renderer = Renderer::alloc(&vulkan_core)?;
 
         let gpu_frame = GpuFrame {
+            duration_since_last_title_change: Duration::ZERO,
             renderer,
             core: vulkan_core,
             window,
         };
-
-        // keyboard
-        let keyboard = Keyboard::new();
 
         // finalize
         Ok(Self{

@@ -88,6 +88,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ris_io"
+version = "0.1.0"
+dependencies = [
+ "ris_error",
+ "ris_log",
+ "ris_math",
+]
+
+[[package]]
 name = "ris_log"
 version = "0.1.0"
 
@@ -172,10 +181,12 @@ dependencies = [
  "ash",
  "ris_error",
  "ris_gpu",
+ "ris_io",
  "ris_log",
  "ris_math",
  "sdl2",
  "sdl2-sys",
+ "shaderc",
 ]
 
 [[package]]
@@ -185,6 +196,7 @@ dependencies = [
  "ash",
  "ris_error",
  "ris_gpu",
+ "ris_io",
  "ris_log",
  "ris_math",
  "ris_ptr",

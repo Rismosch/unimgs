@@ -1,4 +1,5 @@
 use core::option::Option::None;
+use std::time::Duration;
 
 use ash::vk;
 use sdl2::video::Window;
@@ -10,8 +11,8 @@ use ris_gpu::frames_in_flight::FrameInFlightCreateInfo;
 use ris_gpu::frames_in_flight::FramesInFlight;
 use ris_gpu::frames_in_flight::RendererId;
 use ris_gpu::frames_in_flight::RendererRegisterer;
+use ris_math::camera::Camera;
 
-use crate::god_object::GodObject;
 use crate::scene_renderer::SceneRenderer;
 use crate::scene_renderer::SceneRendererArgs;
 
@@ -116,6 +117,7 @@ impl Renderer {
 }
 
 pub struct GpuFrame {
+    pub duration_since_last_title_change: Duration,
     pub renderer: Renderer,
 
     // must be dropped last
@@ -141,16 +143,33 @@ impl Drop for GpuFrame {
     }
 }
 
+pub struct GpuFrameArgs<'a> {
+    pub delta_time: Duration,
+    pub camera: &'a mut Camera,
+    pub event_window_resized: &'a mut Option<(u32, u32)>,
+}
+
 impl GpuFrame {
     pub fn wait_idle(&self) -> RisResult<()> {
         unsafe { self.core.device.device_wait_idle() }?;
         Ok(())
     }
 
-    pub fn run(
+    pub fn run<'a>(
         &mut self,
-        god_object: &mut GodObject,
+        args: GpuFrameArgs,
     ) -> RisResult<()> {
+        self.duration_since_last_title_change += args.delta_time;
+
+        if self.duration_since_last_title_change.as_secs_f32() > 0.25 {
+            self.window.set_title(&format!(
+                "{} fps",
+                (1.0 / args.delta_time.as_secs_f32()) as isize,
+            ))?;
+
+            self.duration_since_last_title_change = Duration::ZERO;
+        }
+
         let window_flags = self.window.window_flags();
         let is_minimized = (window_flags & SDL_WindowFlags::SDL_WINDOW_MINIMIZED as u32) != 0;
         if is_minimized {
@@ -220,19 +239,19 @@ impl GpuFrame {
         // prepare camera
         let window_drawable_size = self.window.vulkan_drawable_size();
         let (w, h) = (window_drawable_size.0 as f32, window_drawable_size.1 as f32);
-        god_object.camera.aspect_ratio = w / h;
+        args.camera.aspect_ratio = w / h;
 
         // scene
-        let args = SceneRendererArgs {
+        let scene_args = SceneRendererArgs {
             core: &self.core,
             swapchain_entry,
             window_drawable_size,
-            camera: &god_object.camera,
+            camera: &args.camera,
             //scene: &state.scene,
             frame_in_flight,
         };
 
-        let scene_command_buffer = self.renderer.scene.draw(args)?;
+        let scene_command_buffer = self.renderer.scene.draw(scene_args)?;
 
         // end command buffer and submit
         let mut command_buffers = vec![scene_command_buffer];
@@ -279,7 +298,7 @@ impl GpuFrame {
 
         // recreate swapchain
         let event_window_resized = match queue_present_result {
-            Ok(_) => god_object.event_window_resized.take(),
+            Ok(_) => args.event_window_resized.take(),
             Err(vk_result) => match vk_result {
                 vk::Result::ERROR_OUT_OF_DATE_KHR | vk::Result::SUBOPTIMAL_KHR => {
                     Some(self.window.vulkan_drawable_size())

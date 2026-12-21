@@ -8,7 +8,7 @@ use crate::vector::Vec3;
 #[derive(Debug, Clone)]
 pub struct Camera {
     pub position: Vec3,
-    pub rotation: Quat,
+    pub orientation: Quat,
 
     pub fovy: f32,
     pub aspect_ratio: f32, // width / height
@@ -21,7 +21,7 @@ impl Default for Camera {
     fn default() -> Self {
         Self {
             position: Default::default(),
-            rotation: Default::default(),
+            orientation: Default::default(),
             fovy: 60f32.to_radians(),
             aspect_ratio: 16. / 9.,
             near: 0.1,
@@ -46,7 +46,7 @@ impl Camera {
         //  a single rotation is sufficiant to translate one to the other
 
         let default_rotation = Quat::from((0.5 * PI, Vec3::RIGHT));
-        let camera_rotation = self.rotation.conjugate();
+        let camera_rotation = self.orientation.conjugate();
         let rotation = default_rotation * camera_rotation;
         let translation = -self.position;
 
