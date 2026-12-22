@@ -92,25 +92,25 @@ pub fn run(mut god_object: GodObject) -> RisResult<()> {
         }
 
         // rotation
-        if keyboard.is_hold(Scancode::I) {
+        if keyboard.is_hold(Scancode::I) || keyboard.is_hold(Scancode::Up) {
             let axis = camera.orientation.rotate(Vec3::RIGHT);
             let rot = Quat::from_angle_axis(rotation_speed, axis);
             camera.orientation = rot * camera.orientation
         }
 
-        if keyboard.is_hold(Scancode::J) {
+        if keyboard.is_hold(Scancode::J) || keyboard.is_hold(Scancode::Left) {
             let axis = camera.orientation.rotate(Vec3::UP);
             let rot = Quat::from_angle_axis(rotation_speed, axis);
             camera.orientation = rot * camera.orientation
         }
 
-        if keyboard.is_hold(Scancode::K) {
+        if keyboard.is_hold(Scancode::K) || keyboard.is_hold(Scancode::Down){
             let axis = camera.orientation.rotate(Vec3::LEFT);
             let rot = Quat::from_angle_axis(rotation_speed, axis);
             camera.orientation = rot * camera.orientation
         }
 
-        if keyboard.is_hold(Scancode::L) {
+        if keyboard.is_hold(Scancode::L) || keyboard.is_hold(Scancode::Right) {
             let axis = camera.orientation.rotate(Vec3::DOWN);
             let rot = Quat::from_angle_axis(rotation_speed, axis);
             camera.orientation = rot * camera.orientation
