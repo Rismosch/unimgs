@@ -9,7 +9,7 @@ Run instructions:
 ```bash
 git clone https://github.com/Rismosch/unimgs.git
 cd unimgs
-cargo run
+cargo run -r [splat/gltf ...]
 ```
 
 # TODO 3DGS

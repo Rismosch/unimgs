@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use ris_error::prelude::*;
 use ris_log::log::LogMode;
 use ris_log::log_level::LogLevel;
@@ -10,6 +12,55 @@ const LOG_MODE: LogMode = LogMode::Seq;
 const LOG_LEVEL: LogLevel = LogLevel::Trace;
 
 pub fn run() -> RisResult<()> {
+    // parse cli args
+    let splats = vec![PathBuf::from("/home/Rismosch/repos/data/zimmer.ply")];
+    let gltfs = vec![PathBuf::from("/home/Rismosch/repos/data/Suzanne.glb")];
+
+    //let raw_args = std::env::args().collect::<Vec<_>>();
+    //if raw_args.len() <= 1 {
+    //    eprintln!("usage:");
+    //    eprintln!("    cargo run -- [splat/gltf ...]");
+    //    return Ok(());
+    //}
+    //
+    //let mut splats = vec![];
+    //let mut gltfs = vec![];
+
+    //for raw_arg in raw_args.into_iter().skip(1) {
+    //    let path = PathBuf::from(raw_arg);
+    //    if !std::fs::exists(&path)? {
+    //        eprintln!("ERROR: \"{}\" does not exist", path.display());
+    //        return Ok(());
+    //    }
+
+    //    let mut magic = [0u8; 4];
+    //    let mut file = std::fs::File::open(&path)?;
+    //    ris_io::read(&mut file, &mut magic)?;
+
+    //    let magic4 = &magic;
+    //    let magic3 = &magic[0..3];
+
+    //    let magic_ply = [0x70, 0x6C, 0x79];
+    //    let magic_gltf = [0x67, 0x6C, 0x54, 0x46];
+
+    //    if *magic3 == magic_ply {
+    //        splats.push(path);
+    //    } else if *magic4 == magic_gltf {
+    //        gltfs.push(path);
+    //    } else {
+    //        let magic_string = magic.iter()
+    //            .map(|x| format!("{:02X}", x))
+    //            .collect::<Vec<_>>()
+    //            .join(", ");
+
+    //        eprintln!("unkown file format");
+    //        eprintln!("file:  \"{}\"", path.display());
+    //        eprintln!("magic: \"[{}]\"", magic_string);
+
+    //        return Ok(())
+    //    }
+    //}
+
     // setup error hooks
     unsafe {
         ris_error::BACKTRACE_HOOK = Some(ris_error_backtrace_callback);
@@ -23,7 +74,7 @@ pub fn run() -> RisResult<()> {
     let _log_guard = ris_log::log::init(LOG_MODE, LOG_LEVEL, appenders);
 
     // setup engine
-    let god_object = GodObject::new()?;
+    let god_object = GodObject::new(&splats, &gltfs)?;
 
     // run main loop
     crate::main_loop::run(god_object)

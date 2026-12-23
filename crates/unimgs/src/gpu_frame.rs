@@ -1,4 +1,4 @@
-use core::option::Option::None;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use ash::vk;
@@ -73,7 +73,10 @@ impl Renderer {
         };
 
         renderer_registerer.existing_id = renderer_ids.as_ref().map(|x| x.scene);
-        let scene = SceneRenderer::alloc(core, &mut renderer_registerer)?;
+        let scene = SceneRenderer::alloc(
+            core,
+            &mut renderer_registerer,
+        )?;
 
         let renderer_count = renderer_registerer.info.renderer_count;
 

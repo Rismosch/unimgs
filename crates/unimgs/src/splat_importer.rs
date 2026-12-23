@@ -1,0 +1,139 @@
+use std::io::Read;
+use std::io::Seek;
+use std::io::Write;
+use std::path::Path;
+
+use ris_error::prelude::*;
+use ris_math::quaternion::Quat;
+use ris_math::vector::Vec3;
+
+#[derive(Debug, Clone)]
+pub struct Splat {
+    gaussians: Vec<Gaussian>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Gaussian {
+    pub position: Vec3,
+    pub normal: Vec3,
+    pub f_dc: Vec3,
+    pub f_rest: [f32; 45],
+    pub opacity: f32,
+    pub scale: Vec3,
+    pub rotation: Quat,
+}
+
+pub fn import(path: impl AsRef<Path>) -> RisResult<Vec<Splat>> {
+    // read header
+    let mut file = std::fs::File::open(path)?;
+    let f = &mut file;
+
+    let mut header = vec![];
+    loop {
+        let line = read_line(f)?;
+        header.push(line.clone());
+
+        if line == "end_header" {
+            break;
+        }
+    }
+
+    // assert correct format
+    ris_error::assert!(header.len() == 66)?;
+    ris_error::assert!(header[0] == "ply")?;
+    ris_error::assert!(header[1] == "format binary_little_endian 1.0")?;
+    ris_error::assert!(header[2].starts_with("element vertex"))?;
+
+    let expected = [
+        "property float x",
+        "property float y",
+        "property float z",
+        "property float nx",
+        "property float ny",
+        "property float nz",
+        "property float f_dc_0",
+        "property float f_dc_1",
+        "property float f_dc_2",
+        "property float f_rest_0",
+        "property float f_rest_1",
+        "property float f_rest_2",
+        "property float f_rest_3",
+        "property float f_rest_4",
+        "property float f_rest_5",
+        "property float f_rest_6",
+        "property float f_rest_7",
+        "property float f_rest_8",
+        "property float f_rest_9",
+        "property float f_rest_10",
+        "property float f_rest_11",
+        "property float f_rest_12",
+        "property float f_rest_13",
+        "property float f_rest_14",
+        "property float f_rest_15",
+        "property float f_rest_16",
+        "property float f_rest_17",
+        "property float f_rest_18",
+        "property float f_rest_19",
+        "property float f_rest_20",
+        "property float f_rest_21",
+        "property float f_rest_22",
+        "property float f_rest_23",
+        "property float f_rest_24",
+        "property float f_rest_25",
+        "property float f_rest_26",
+        "property float f_rest_27",
+        "property float f_rest_28",
+        "property float f_rest_29",
+        "property float f_rest_30",
+        "property float f_rest_31",
+        "property float f_rest_32",
+        "property float f_rest_33",
+        "property float f_rest_34",
+        "property float f_rest_35",
+        "property float f_rest_36",
+        "property float f_rest_37",
+        "property float f_rest_38",
+        "property float f_rest_39",
+        "property float f_rest_40",
+        "property float f_rest_41",
+        "property float f_rest_42",
+        "property float f_rest_43",
+        "property float f_rest_44",
+        "property float opacity",
+        "property float scale_0",
+        "property float scale_1",
+        "property float scale_2",
+        "property float rot_0",
+        "property float rot_1",
+        "property float rot_2",
+        "property float rot_3",
+        "end_header",
+    ];
+
+    ris_error::assert!(header[3..] == expected)?;
+
+    // read payload
+    let vertex_count: usize = header[2]
+        .split(' ')
+        .last()
+        .ris_expect("entry to exist")?
+        .parse()?;
+
+    todo!("{} vertices", vertex_count);
+}
+
+fn read_line(stream: &mut impl Read) -> RisResult<String> {
+    let newline = 0x0A;
+    let mut bytes = vec![];
+    loop {
+        let b = ris_io::read_u8(stream)?;
+        if b == newline {
+            break;
+        }
+
+        bytes.push(b);
+    }
+
+    let line = String::from_utf8(bytes)?;
+    Ok(line)
+}

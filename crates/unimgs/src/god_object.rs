@@ -29,7 +29,23 @@ pub struct GodObject {
 }
 
 impl GodObject {
-    pub fn new() -> RisResult<Self> {
+    pub fn new(splat_paths: &[PathBuf], gltf_paths: &[PathBuf]) -> RisResult<Self> {
+        // import gltf
+        let mut splats = vec![];
+        for path in splat_paths {
+            ris_log::info!("import... {}", path.display());
+            let splat = crate::splat_importer::import(path)?;
+            splats.push(splat);
+        }
+
+        // import gltf
+        let mut gltfs = vec![];
+        for path in gltf_paths {
+            ris_log::info!("import... {}", path.display());
+            let gltf = crate::gltf_importer::import(path)?;
+            gltfs.push(gltf);
+        }
+
         // sdl
         let sdl_context =
             sdl2::init().map_err(|e| ris_error::new_error!("failed to init sdl2: {}", e))?;
@@ -70,7 +86,9 @@ impl GodObject {
             .build()?;
 
         let vulkan_core = VulkanCore::alloc("unimgs", &window)?;
-        let renderer = Renderer::alloc(&vulkan_core)?;
+        let renderer = Renderer::alloc(
+            &vulkan_core,
+        )?;
 
         let gpu_frame = GpuFrame {
             duration_since_last_title_change: Duration::ZERO,
