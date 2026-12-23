@@ -151,6 +151,8 @@ impl SceneRenderer {
             device.destroy_pipeline(self.pipeline, None);
             device.destroy_pipeline_layout(self.pipeline_layout, None);
             device.destroy_render_pass(self.render_pass, None);
+
+            self.mesh.free(device);
         }
     }
 
@@ -831,13 +833,6 @@ impl SceneRenderer {
                 range: std::mem::size_of::<UniformBufferObject>() as vk::DeviceSize,
             }];
 
-            //let descriptor_image_info = [vk::DescriptorImageInfo {
-            //    sampler: self.texture.sampler,
-            //    image_view: self.texture.view,
-            //    image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-            //}];
-            let descriptor_image_info = [];
-
             let write_descriptor_sets = [
                 vk::WriteDescriptorSet {
                     s_type: vk::StructureType::WRITE_DESCRIPTOR_SET,
@@ -849,18 +844,6 @@ impl SceneRenderer {
                     descriptor_type: vk::DescriptorType::UNIFORM_BUFFER,
                     p_image_info: std::ptr::null(),
                     p_buffer_info: descriptor_buffer_info.as_ptr(),
-                    p_texel_buffer_view: std::ptr::null(),
-                },
-                vk::WriteDescriptorSet {
-                    s_type: vk::StructureType::WRITE_DESCRIPTOR_SET,
-                    p_next: std::ptr::null(),
-                    dst_set: *descriptor_set,
-                    dst_binding: 1,
-                    dst_array_element: 0,
-                    descriptor_count: descriptor_image_info.len() as u32,
-                    descriptor_type: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
-                    p_image_info: descriptor_image_info.as_ptr(),
-                    p_buffer_info: std::ptr::null(),
                     p_texel_buffer_view: std::ptr::null(),
                 },
             ];
