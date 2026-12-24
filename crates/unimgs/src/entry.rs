@@ -13,8 +13,10 @@ const LOG_LEVEL: LogLevel = LogLevel::Trace;
 
 pub fn run() -> RisResult<()> {
     // parse cli args
-    let splats = vec![PathBuf::from("/home/Rismosch/repos/data/zimmer.ply")];
+    //let splats = vec![PathBuf::from("/home/Rismosch/repos/data/zimmer.ply")];
+    let splats = vec![PathBuf::from("/home/Rismosch/repos/data/models/bicycle/point_cloud/iteration_30000/point_cloud.ply")];
     let gltfs = vec![PathBuf::from("/home/Rismosch/repos/data/Suzanne.glb")];
+    //let gltfs = vec![PathBuf::from("/home/Rismosch/repos/data/humane_rigging_chapter_05.glb")];
 
     //let raw_args = std::env::args().collect::<Vec<_>>();
     //if raw_args.len() <= 1 {
