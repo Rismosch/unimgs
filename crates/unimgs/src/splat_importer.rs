@@ -6,10 +6,11 @@ use ris_error::prelude::*;
 use ris_io::FatPtr;
 use ris_math::quaternion::Quat;
 use ris_math::vector::Vec3;
+use ris_math::vector::Vec4;
 
-#[derive(Debug, Clone)]
+#[derive(Default, Debug, Clone)]
 pub struct Splat {
-    data: Vec<u8>,
+    pub data: Vec<u8>,
 }
 
 impl Splat {
@@ -32,7 +33,8 @@ impl Splat {
         }
         let opacity = ris_io::read_f32(f)?;
         let scale = ris_io::read_vec3(f)?;
-        let rotation = ris_io::read_quat(f)?;
+        let Vec4(r, x, y, z) = ris_io::read_vec4(f)?;
+        let rotation = Quat(x, y, z, r);
 
         let gaussian = Gaussian {
             position,
@@ -61,7 +63,9 @@ impl Splat {
         }
         ris_io::write_f32(f, gaussian.opacity)?;
         ris_io::write_vec3(f, gaussian.scale)?;
-        ris_io::write_quat(f, gaussian.rotation)?;
+
+        let Quat(x, y, z, r) = gaussian.rotation;
+        ris_io::write_vec4(f, Vec4(r, x, y, z))?;
 
         Ok(())
     }
@@ -193,6 +197,25 @@ pub fn import(path: impl AsRef<Path>) -> RisResult<Splat> {
     let data = ris_io::read_at(f, fat_ptr)?;
     let splat = Splat { data };
 
+    //// original 3DGS implementation users r, x, y, z implementation for
+    //// quaternions. mine are x, y, z, w, which means we must swizzle the 
+    //// components to correct this
+    //let mut time_since_last_log = std::time::Instant::now();
+    //for i in 0..splat.len() {
+    //    let now = std::time::Instant::now();
+    //    let diff = now - time_since_last_log;
+    //    if diff > std::time::Duration::from_secs(1) {
+    //        let progress = 97.3 * (i + 1) as f32 / splat.len() as f32;
+    //        ris_log::trace!("swizzle components... {:0.1}% ({}/{})", progress, i, splat.len());
+    //        time_since_last_log = now;
+    //    }
+
+    //    let mut g = splat.get(i).ris_expect("no error")?;
+    //    let Quat(r, x, y, z) = g.rotation;
+    //    g.rotation = Quat(x, y, z, r);
+    //    splat.set(i, g).ris_expect("no error")?;
+    //}
+
     Ok(splat)
 }
 
@@ -211,3 +234,4 @@ fn read_line(stream: &mut impl Read) -> RisResult<String> {
     let line = String::from_utf8(bytes)?;
     Ok(line)
 }
+

@@ -13,6 +13,7 @@ pub const IN_EXT_GLSL: &str = "glsl";
 pub const OUT_EXT_VERT: &str = "vert.spv";
 pub const OUT_EXT_GEOM: &str = "geom.spv";
 pub const OUT_EXT_FRAG: &str = "frag.spv";
+pub const OUT_EXT_COMP: &str = "comp.spv";
 
 const PATH_PREFIX: &str = "assets/__raw/shaders";
 const NAME: &str = "glsl_to_spirv_importer";
@@ -22,10 +23,12 @@ const HEADER: &str = "header";
 const VERTEX: &str = "vertex";
 const GEOMETRY: &str = "geometry";
 const FRAGMENT: &str = "fragment";
+const COMPUTE: &str = "compute";
 
 const MACRO_VERTEX: &str = "#vertex";
 const MACRO_GEOMETRY: &str = "#geometry";
 const MACRO_FRAGMENT: &str = "#fragment";
+const MACRO_COMPUTE: &str = "#compute";
 const MACRO_IO: &str = "#io";
 const MACRO_DEFINE: &str = "#define";
 const MACRO_INCLUDE: &str = "#include";
@@ -36,6 +39,7 @@ const MACRO_COMMENT_DEFINE: &str = "////";
 const VERT: &str = "vert";
 const GEOM: &str = "geom";
 const FRAG: &str = "frag";
+const COMP: &str = "comp";
 
 const IN_OUT: &str = "IN_OUT";
 const IN: &str = "in";
@@ -53,6 +57,7 @@ enum ShaderKind {
     Vertex,
     Geometry,
     Fragment,
+    Compute,
 }
 
 impl std::fmt::Display for ShaderKind {
@@ -61,6 +66,8 @@ impl std::fmt::Display for ShaderKind {
             ShaderKind::Vertex => write!(f, "{}", VERTEX),
             ShaderKind::Geometry => write!(f, "{}", GEOMETRY),
             ShaderKind::Fragment => write!(f, "{}", FRAGMENT),
+            ShaderKind::Compute => write!(f, "{}", COMPUTE),
+
         }
     }
 }
@@ -74,6 +81,7 @@ struct Shader {
     vert: ShaderStage,
     geom: ShaderStage,
     frag: ShaderStage,
+    comp: ShaderStage,
 }
 
 impl ShaderStage {
@@ -132,6 +140,7 @@ impl ShaderStage {
             ShaderKind::Vertex => VERT,
             ShaderKind::Geometry => GEOM,
             ShaderKind::Fragment => FRAG,
+            ShaderKind::Compute => COMP,
         };
 
         let file = format!("{}.{}.{}", file_stem, shader_extension, file_extension);
@@ -241,6 +250,7 @@ pub fn import(
         vert: ShaderStage::new(ShaderKind::Vertex),
         geom: ShaderStage::new(ShaderKind::Geometry),
         frag: ShaderStage::new(ShaderKind::Fragment),
+        comp: ShaderStage::new(ShaderKind::Compute),
     };
 
     for split in splits.iter().skip(2) {
@@ -248,6 +258,7 @@ pub fn import(
             VERTEX => shader.vert.init(version),
             GEOMETRY => shader.geom.init(version),
             FRAGMENT => shader.frag.init(version),
+            COMPUTE => shader.comp.init(version),
             value => {
                 return preproc_fail(&format!("invalid shaderkind value \"{}\"", value), file, 0);
             }
@@ -269,13 +280,14 @@ pub fn import(
             MACRO_VERTEX => current_region = Region::Shader(ShaderKind::Vertex),
             MACRO_GEOMETRY => current_region = Region::Shader(ShaderKind::Geometry),
             MACRO_FRAGMENT => current_region = Region::Shader(ShaderKind::Fragment),
+            MACRO_COMPUTE => current_region = Region::Shader(ShaderKind::Compute),
             MACRO_IO => {
                 preproc_assert_arg_count(splits.len(), 3, file, line)?;
                 let i = string_to_region_kind(splits[1], file, line)?;
                 let o = string_to_region_kind(splits[2], file, line)?;
 
                 current_region = Region::IO(i, o);
-            }
+            },
             MACRO_DEFINE => {
                 add_define(
                     &current_region,
@@ -285,7 +297,7 @@ pub fn import(
                     file,
                     line,
                 )?;
-            }
+            },
             MACRO_INCLUDE => {
                 let file_path = PathBuf::from(file);
                 let root_dir = file_path
@@ -316,7 +328,7 @@ pub fn import(
                     file,
                     line,
                 )?;
-            }
+            },
             _ => {
                 add_content(
                     input_line,
@@ -349,8 +361,11 @@ pub fn import(
     let frag_artifact = shader.frag.compile(file, temp_dir, &compiler, &options)?;
     artifacts.push(frag_artifact);
 
+    let comp_artifact = shader.comp.compile(file, temp_dir, &compiler, &options)?;
+    artifacts.push(comp_artifact);
+
     // save to file
-    let extensions = [OUT_EXT_VERT, OUT_EXT_GEOM, OUT_EXT_FRAG];
+    let extensions = [OUT_EXT_VERT, OUT_EXT_GEOM, OUT_EXT_FRAG, OUT_EXT_COMP];
     debug_assert_eq!(artifacts.len(), extensions.len());
     for i in 0..artifacts.len() {
         let artifact = &artifacts[i];
@@ -621,6 +636,7 @@ fn add_content(
         Region::Shader(ShaderKind::Vertex) => shader.vert.push(content, define_map),
         Region::Shader(ShaderKind::Geometry) => shader.geom.push(content, define_map),
         Region::Shader(ShaderKind::Fragment) => shader.frag.push(content, define_map),
+        Region::Shader(ShaderKind::Compute) => shader.comp.push(content, define_map),
         Region::IO(ShaderKind::Vertex, ShaderKind::Fragment) => {
             let vert_line = resolve_in_out(content, OUT, false);
             let frag_line = resolve_in_out(content, IN, false);

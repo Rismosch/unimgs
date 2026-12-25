@@ -38,6 +38,7 @@ pub struct SuitableDevice {
     pub suitability: usize,
     pub graphics_queue_family: u32,
     pub present_queue_family: u32,
+    pub compute_queue_family: u32,
     pub physical_device: vk::PhysicalDevice,
     pub extensions: Vec<Extension>,
 }
@@ -239,6 +240,14 @@ impl SuitableDevice {
             }
 
             // find queue family
+            #[derive(Debug, Clone)]
+            struct QueueSupport {
+                index: usize,
+                graphics: bool,
+                present: bool,
+                compute: bool,
+            }
+
             let mut queue_supports = Vec::with_capacity(device_queue_families.len());
 
             for (i, queue_family) in device_queue_families.iter().enumerate() {
@@ -246,47 +255,62 @@ impl SuitableDevice {
                     continue;
                 }
 
-                let graphics_queue_index = queue_family
+                let graphics = queue_family
                     .queue_flags
-                    .contains(vk::QueueFlags::GRAPHICS)
-                    .then_some(i);
-                let present_queue_index = unsafe {
+                    .contains(vk::QueueFlags::GRAPHICS);
+                let present = unsafe {
                     surface_loader.get_physical_device_surface_support(
                         physical_device,
                         i as u32,
                         surface,
                     )
-                }?
-                .then_some(i);
+                }?;
+                let compute = queue_family.queue_flags.contains(vk::QueueFlags::COMPUTE);
 
-                queue_supports.push((i, graphics_queue_index, present_queue_index));
+                queue_supports.push(QueueSupport{
+                    index: i,
+                    graphics,
+                    present,
+                    compute,
+                });
             }
 
             // a preferred queue supports all flags
             let preferred_queue = queue_supports
                 .iter()
-                .find(|x| x.1.is_some() && x.2.is_some());
+                .find(|QueueSupport {
+                    index: _,
+                    graphics,
+                    present,
+                    compute,
+                }| *graphics && *present && *compute)
+                .cloned();
 
-            let (graphics, present) = match preferred_queue {
-                Some(&(i, ..)) => (i, i),
+            let (graphics, present, compute) = match preferred_queue {
+                Some(QueueSupport { index: i, .. }) => (i, i, i),
                 None => {
                     // no single queue exists, which supports all flags. attempt to find multiple
                     // queues that together support all flags
-                    let mut graphics = None;
-                    let mut present = None;
+                    let mut graphics_queue = None;
+                    let mut present_queue = None;
+                    let mut compute_queue = None;
 
-                    for (i, graphics_queue_index, present_queue_index) in queue_supports {
-                        if graphics_queue_index.is_some() {
-                            graphics = Some(i);
+                    for QueueSupport { index, graphics, present, compute } in queue_supports.into_iter() {
+                        if graphics {
+                            graphics_queue = Some(index);
                         }
 
-                        if present_queue_index.is_some() {
-                            present = Some(i);
+                        if present {
+                            present_queue = Some(index);
+                        }
+
+                        if compute {
+                            compute_queue = Some(index);
                         }
                     }
 
-                    if let (Some(graphics), Some(present)) = (graphics, present) {
-                        (graphics, present)
+                    if let (Some(graphics), Some(present), Some(compute)) = (graphics_queue, present_queue, compute_queue) {
+                        (graphics, present, compute)
                     } else {
                         continue; // device does not have all necessary queues. skip
                     }
@@ -298,6 +322,7 @@ impl SuitableDevice {
                 suitability,
                 graphics_queue_family: graphics as u32,
                 present_queue_family: present as u32,
+                compute_queue_family: compute as u32,
                 physical_device,
                 extensions,
             };

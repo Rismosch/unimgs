@@ -10,3 +10,4 @@ pub mod keyboard;
 pub mod main_loop;
 pub mod scene_renderer;
 pub mod splat_importer;
+pub mod splat_renderer;

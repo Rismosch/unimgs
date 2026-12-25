@@ -558,7 +558,7 @@ impl SceneRenderer {
         unsafe { device.destroy_shader_module(fs_module, None) };
 
         // frames
-        let renderer_id = renderer_registerer.register(0)?;
+        let renderer_id = renderer_registerer.register(0);
 
         let mut frames = Vec::with_capacity(FRAMES_IN_FLIGHT);
         for descriptor_set in descriptor_sets {

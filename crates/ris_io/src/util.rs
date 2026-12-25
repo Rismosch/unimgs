@@ -52,3 +52,19 @@ pub fn copy_dir_all(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> std::io::Re
 
     Ok(())
 }
+
+pub fn format_byte_len(byte_count: usize) -> String {
+    if byte_count < 1_000 {
+        format!("{} B", byte_count)
+    } else if byte_count < 1_000_000 {
+        format!("{:.1} KB", byte_count as f32 / 1_000.)
+    } else if byte_count < 1_000_000_000 {
+        format!("{:.1} MB", byte_count as f32 / 1_000_000.)
+    } else if byte_count < 1_000_000_000_000 {
+        format!("{:.1} GB", byte_count as f32 / 1_000_000_000.)
+    } else if byte_count < 1_000_000_000_000_000 {
+        format!("{:.1} TB", byte_count as f32 / 1_000_000_000_000.)
+    } else {
+        format!("fuckton")
+    }
+}

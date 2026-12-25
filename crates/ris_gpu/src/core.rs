@@ -21,6 +21,7 @@ pub struct VulkanCore {
     pub device: ash::Device,
     pub graphics_queue: vk::Queue,
     pub present_queue: vk::Queue,
+    pub compute_queue: vk::Queue,
     pub transient_command_pool: vk::CommandPool,
     pub swapchain: Swapchain,
 }
@@ -190,12 +191,42 @@ impl VulkanCore {
             unsafe { device.get_device_queue(suitable_device.graphics_queue_family, 0) };
         let present_queue =
             unsafe { device.get_device_queue(suitable_device.present_queue_family, 0) };
+        let compute_queue =
+            unsafe { device.get_device_queue(suitable_device.compute_queue_family, 0) };
 
-        if graphics_queue == present_queue {
-            debugger.set_name(&device, graphics_queue, "graphics_present_queue")?;
-        } else {
-            debugger.set_name(&device, graphics_queue, "graphics_queue")?;
-            debugger.set_name(&device, present_queue, "present_queue")?;
+        // name queues
+        let mut to_name = vec![
+            (graphics_queue, "graphics".to_string()),
+            (present_queue, "present".to_string()),
+            (compute_queue, "compute".to_string()),
+        ];
+
+        loop {
+            let mut equal = None;
+            for (i, (lhs, _)) in to_name.iter().enumerate() {
+                for (j, (rhs, _)) in to_name.iter().enumerate().skip(i + 1) {
+                    if lhs == rhs {
+                        equal = Some((i, j));
+                        break;
+                    }
+                }
+
+                if equal.is_some() {
+                    break;
+                }
+            }
+
+            match equal {
+                Some((i, j)) => {
+                    let name = to_name.remove(j).1;
+                    to_name[i].1.push_str(&format!("_{}", name));
+                },
+                None => break,
+            }
+        }
+
+        for (queue, name) in to_name {
+            debugger.set_name(&device, queue, format!("{}_queue", name))?;
         }
 
         // command pool
@@ -237,6 +268,7 @@ impl VulkanCore {
             device,
             graphics_queue,
             present_queue,
+            compute_queue,
             transient_command_pool,
             swapchain,
         })

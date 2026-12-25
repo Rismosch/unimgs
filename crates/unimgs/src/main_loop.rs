@@ -17,6 +17,8 @@ pub fn run(mut god_object: GodObject) -> RisResult<()> {
 
     let mut prev_instant = Instant::now();
 
+    ris_log::info!("running main loop...");
+
     while is_running {
         let next_instant = Instant::now();
         let delta_time = next_instant - prev_instant;
@@ -27,6 +29,7 @@ pub fn run(mut god_object: GodObject) -> RisResult<()> {
 
         for event in god_object.event_pump.poll_iter() {
             if let Event::Quit { .. } = event {
+                ris_log::info!("quit event!");
                 is_running = false;
             };
 

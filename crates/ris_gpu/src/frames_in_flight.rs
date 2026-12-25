@@ -49,24 +49,12 @@ pub struct FrameInFlight {
 
 pub struct RendererRegisterer<'a> {
     pub info: FrameInFlightCreateInfo<'a>,
-    pub existing_id: Option<RendererId>,
+    //pub existing_id: Option<RendererId>,
 }
 
 impl<'a> RendererRegisterer<'a> {
-    pub fn register(&mut self, secondary_command_buffer_count: usize) -> RisResult<RendererId> {
-        let id = match self.existing_id {
-            Some(id) => {
-                let start = id.secondary_command_buffers_start;
-                let end = id.secondary_command_buffers_end;
-                let count = end - start;
-                ris_error::assert!(count == secondary_command_buffer_count)?;
-
-                id
-            }
-            None => self.info.register_renderer(secondary_command_buffer_count),
-        };
-
-        Ok(id)
+    pub fn register(&mut self, secondary_command_buffer_count: usize) -> RendererId {
+        self.info.register_renderer(secondary_command_buffer_count)
     }
 }
 

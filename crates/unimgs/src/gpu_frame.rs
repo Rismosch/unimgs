@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::time::Duration;
 
 use ash::vk;
@@ -15,16 +14,14 @@ use ris_math::camera::Camera;
 
 use crate::scene_renderer::SceneRenderer;
 use crate::scene_renderer::SceneRendererArgs;
+use crate::splat_importer::Splat;
+use crate::splat_renderer::SplatRenderer;
 
 pub struct Renderer {
     count: usize,
-    //scene: SceneRenderer,
     scene: SceneRenderer,
-    frames_in_flight: Option<FramesInFlight>,
-}
-
-pub struct RendererIds {
-    scene: RendererId,
+    splat: Option<SplatRenderer>,
+    frames_in_flight: FramesInFlight,
 }
 
 impl Renderer {
@@ -32,32 +29,19 @@ impl Renderer {
     ///
     /// - May only be called once. Memory must not be freed twice.
     /// - This object must not be used after it was freed
-    pub unsafe fn free(&mut self, device: &ash::Device, free_frames_in_flight: bool) {
+    pub unsafe fn free(&mut self, device: &ash::Device) {
         unsafe {
-            if free_frames_in_flight
-                && let Some(mut frames_in_flight) = self.frames_in_flight.take()
-            {
-                frames_in_flight.free(device);
-            }
-
+            self.frames_in_flight.free(device);
             self.scene.free(device);
+            if let Some(mut splat_renderer) = self.splat.take() {
+                splat_renderer.free(device);
+            }
         }
     }
 
     pub fn alloc(
         core: &VulkanCore,
-    ) -> RisResult<Self> {
-        Self::alloc_internal(
-            core,
-            None,
-            None,
-        )
-    }
-
-    fn alloc_internal(
-        core: &VulkanCore,
-        renderer_ids: Option<RendererIds>,
-        frames_in_flight: Option<FramesInFlight>,
+        splat: Option<Splat>,
     ) -> RisResult<Self> {
         let frame_in_flight_create_info = FrameInFlightCreateInfo {
             debugger: &core.debugger,
@@ -69,53 +53,29 @@ impl Renderer {
 
         let mut renderer_registerer = RendererRegisterer {
             info: frame_in_flight_create_info,
-            existing_id: None,
         };
 
-        renderer_registerer.existing_id = renderer_ids.as_ref().map(|x| x.scene);
         let scene = SceneRenderer::alloc(
             core,
             &mut renderer_registerer,
         )?;
 
+        let splat = match splat {
+            Some(splat) => Some(SplatRenderer::alloc(core, splat)?),
+            None => None,
+        };
+
         let renderer_count = renderer_registerer.info.renderer_count;
 
-        let frames_in_flight = if let Some(frames_in_flight) = frames_in_flight {
-            Some(frames_in_flight)
-        } else {
-            Some(FramesInFlight::alloc(renderer_registerer.info)?)
-        };
+        let frames_in_flight = FramesInFlight::alloc(renderer_registerer.info)?;
 
         Ok(Self {
             count: renderer_count,
             scene,
+            splat,
             frames_in_flight,
         })
-    }
 
-    fn recreate(
-        &mut self,
-        core: &VulkanCore,
-    ) -> RisResult<()> {
-        let VulkanCore {
-            device,
-            ..
-        } = core;
-
-        let renderer_ids = RendererIds {
-            scene: self.scene.renderer_id,
-        };
-
-        let frames_in_flight = self.frames_in_flight.take();
-
-        unsafe { self.free(device, false) };
-        *self = Self::alloc_internal(
-            core,
-            Some(renderer_ids),
-            frames_in_flight,
-        )?;
-
-        Ok(())
     }
 }
 
@@ -140,7 +100,7 @@ impl Drop for GpuFrame {
                 return;
             }
 
-            self.renderer.free(&self.core.device, true);
+            self.renderer.free(&self.core.device);
             self.core.free();
         }
     }
@@ -198,8 +158,6 @@ impl GpuFrame {
         let frame_in_flight = self
             .renderer
             .frames_in_flight
-            .as_mut()
-            .ris_expect("frames_in_flight to be Some")?
             .acquire_next_frame(&device)?;
 
         // acquire an image from the swap chain

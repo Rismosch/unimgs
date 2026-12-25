@@ -13,6 +13,7 @@ use crate::glsl_to_spirv_importer;
 use crate::keyboard::Keyboard;
 use crate::gpu_frame::GpuFrame;
 use crate::gpu_frame::Renderer;
+use crate::splat_importer::Splat;
 
 pub struct GodObject {
     // sdl2
@@ -38,6 +39,33 @@ impl GodObject {
             splats.push(splat);
         }
 
+        ris_log::info!("combine splats...");
+
+        let capacity = splats.iter()
+            .map(|x| x.len())
+            .fold(0, |acc, x| acc + x);
+        let splat = if capacity == 0 {
+            None
+        } else {
+            let mut splat = Splat{
+                data: Vec::with_capacity(capacity),
+            };
+
+            for Splat { data } in splats.iter_mut() {
+                splat.data.append(data);
+            }
+
+            ris_log::info!(
+                "combined {} splats! total vertices: {}, memory: {}",
+                splats.len(),
+                splat.len(),
+                ris_io::util::format_byte_len(splat.data.len()),
+            );
+
+            Some(splat)
+        };
+
+
         // import gltf
         let mut gltfs = vec![];
         for path in gltf_paths {
@@ -59,18 +87,28 @@ impl GodObject {
 
         // compile shader
         let cargo_root = std::env::var("CARGO_MANIFEST_DIR")?;
-        let source = PathBuf::from(&cargo_root)
-            .join("shader")
-            .join("default.glsl");
+
+        let shaders = vec![
+            "default.glsl",
+            "projection.glsl",
+        ];
+
         let target_dir = PathBuf::from(&cargo_root)
             .join("target")
             .join("shader");
 
-        glsl_to_spirv_importer::import(
-            source,
-            target_dir,
-            None::<&Path>,
-        )?;
+        for shader in shaders {
+            ris_log::trace!("compile \"{}\"...", shader);
+            let source = PathBuf::from(&cargo_root)
+                .join("shader")
+                .join(shader);
+
+            glsl_to_spirv_importer::import(
+                source,
+                &target_dir,
+                None::<&Path>,
+            )?;
+        }
 
         // video
         let video_subsystem = sdl_context
@@ -88,6 +126,7 @@ impl GodObject {
         let vulkan_core = VulkanCore::alloc("unimgs", &window)?;
         let renderer = Renderer::alloc(
             &vulkan_core,
+            splat,
         )?;
 
         let gpu_frame = GpuFrame {
