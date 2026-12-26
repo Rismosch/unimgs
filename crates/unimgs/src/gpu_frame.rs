@@ -16,6 +16,7 @@ use crate::scene_renderer::SceneRenderer;
 use crate::scene_renderer::SceneRendererArgs;
 use crate::splat_importer::Splat;
 use crate::splat_renderer::SplatRenderer;
+use crate::splat_renderer::SplatRendererArgs;
 
 pub struct Renderer {
     count: usize,
@@ -61,7 +62,11 @@ impl Renderer {
         )?;
 
         let splat = match splat {
-            Some(splat) => Some(SplatRenderer::alloc(core, splat)?),
+            Some(splat) => Some(SplatRenderer::alloc(
+                core,
+                splat,
+                &mut renderer_registerer,
+            )?),
             None => None,
         };
 
@@ -140,16 +145,6 @@ impl GpuFrame {
             return Ok(());
         }
 
-        //// rebuild renderers
-        //if state.event_rebuild_renderers {
-        //    unsafe {
-        //        ris_log::trace!("rebuilding renderers...");
-        //        self.core.device.device_wait_idle()?;
-        //        self.renderer.recreate(&self.core)?;
-        //        ris_log::debug!("rebuilt renderers!");
-        //    }
-        //}
-
         let device = self.core.device.clone();
         let graphics_queue = self.core.graphics_queue;
         let present_queue = self.core.present_queue;
@@ -211,11 +206,26 @@ impl GpuFrame {
             //scene: &state.scene,
             frame_in_flight,
         };
-
         let scene_command_buffer = self.renderer.scene.draw(scene_args)?;
+
+        // splat
+        let splat_args = SplatRendererArgs {
+            core: &self.core,
+            camera: &args.camera,
+            frame_in_flight,
+        };
+        let splat_command_buffer = self.renderer.splat
+            .as_mut()
+            .map(|r| {
+                r.draw(splat_args)
+            })
+            .transpose()?;
 
         // end command buffer and submit
         let mut command_buffers = vec![scene_command_buffer];
+        if let Some(splat_command_buffer) = splat_command_buffer {
+            command_buffers.push(splat_command_buffer);
+        }
 
         let wait_dst_stage_mask = [vk::PipelineStageFlags::TOP_OF_PIPE];
         let submit_infos = [vk::SubmitInfo {

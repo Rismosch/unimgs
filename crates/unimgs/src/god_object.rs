@@ -90,7 +90,7 @@ impl GodObject {
 
         let shaders = vec![
             "default.glsl",
-            "projection.glsl",
+            "preprocess.glsl",
         ];
 
         let target_dir = PathBuf::from(&cargo_root)

@@ -113,7 +113,7 @@ pub struct SceneRenderer {
     render_pass: vk::RenderPass,
     pipeline: vk::Pipeline,
     pipeline_layout: vk::PipelineLayout,
-    pub renderer_id: RendererId,
+    renderer_id: RendererId,
     frames: Vec<SceneFrame>,
 
     // mesh
@@ -177,6 +177,12 @@ impl SceneRenderer {
         };
         let physical_device_properties =
             unsafe { instance.get_physical_device_properties(suitable_device.physical_device) };
+
+        let limits = physical_device_properties.limits;
+        ris_log::debug!("limits:");
+        ris_log::debug!(" - maxComputeWorkGroupCount: {:?}", limits.max_compute_work_group_count);
+        ris_log::debug!(" - maxComputeWorkGroupInvocations: {}", limits.max_compute_work_group_invocations);
+        ris_log::debug!(" - maxComputeWorkGroupSize: {:?}", limits.max_compute_work_group_size);
 
         // push constants
         let push_constant_range = [vk::PushConstantRange {
