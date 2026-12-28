@@ -60,7 +60,7 @@ void main() {
         ubo.focal,
         ubo.tan_fov,
         g.covariance,
-        mat3(ubo.view)
+        ubo.view
     );
 
     projected.covariance[i] = cov2D;

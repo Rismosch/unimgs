@@ -14,8 +14,8 @@ use ris_math::camera::Camera;
 use crate::scene_renderer::SceneRenderer;
 use crate::scene_renderer::SceneRendererArgs;
 use crate::splat_renderer::Splat;
+use crate::splat_renderer::SplatPreprocessArgs;
 use crate::splat_renderer::SplatRenderer;
-use crate::splat_renderer::SplatRendererArgs;
 
 pub struct Renderer {
     count: usize,
@@ -45,8 +45,8 @@ impl Renderer {
             debugger: &core.debugger,
             suitable_device: &core.suitable_device,
             device: &core.device,
-            renderer_count: 0,
-            secondary_command_buffer_count: 0,
+            graphics_count: 0,
+            compute_count: 0,
         };
 
         let mut renderer_registerer = RendererRegisterer {
@@ -64,12 +64,11 @@ impl Renderer {
             &mut renderer_registerer,
         )?;
 
-        let renderer_count = renderer_registerer.info.renderer_count;
-
+        let count = renderer_registerer.info.graphics_count;
         let frames_in_flight = FramesInFlight::alloc(renderer_registerer.info)?;
 
         Ok(Self {
-            count: renderer_count,
+            count,
             scene,
             splat,
             frames_in_flight,
@@ -142,12 +141,73 @@ impl GpuFrame {
         let device = self.core.device.clone();
         let graphics_queue = self.core.graphics_queue;
         let present_queue = self.core.present_queue;
+        let compute_queue = self.core.compute_queue;
+
+        // prepare camera
+        let window_drawable_size = self.window.vulkan_drawable_size();
+        let (w, h) = (window_drawable_size.0 as f32, window_drawable_size.1 as f32);
+        args.camera.aspect_ratio = w / h;
 
         // advance frame in flight
         let frame_in_flight = self
             .renderer
             .frames_in_flight
-            .acquire_next_frame(&device)?;
+            .acquire_next_frame();
+
+        // compute submission
+        unsafe {
+            let fences = [frame_in_flight.compute_fence];
+            device.wait_for_fences(&fences, true, u64::MAX)?;
+            device.reset_fences(&fences)?;
+        }
+
+        unsafe {
+            device.reset_command_pool(
+                frame_in_flight.compute_command.pool,
+                vk::CommandPoolResetFlags::empty(),
+            )
+        }?;
+
+        // splat preprocess
+        let splat_args = SplatPreprocessArgs {
+            core: &self.core,
+            window_drawable_size,
+            camera: &args.camera,
+            frame_in_flight,
+        };
+        let splat_compute_command_buffer = self.renderer.splat.preprocess(splat_args)?;
+
+        // end command buffer and submit
+        let compute_command_buffers = vec![
+            splat_compute_command_buffer,
+        ];
+
+        let submit_info = vk::SubmitInfo::builder()
+            .command_buffers(&compute_command_buffers)
+            .signal_semaphores(&[frame_in_flight.compute_semaphore])
+            .build();
+
+        unsafe {
+            device.queue_submit(
+                compute_queue,
+                &[submit_info],
+                frame_in_flight.compute_fence,
+            )
+        }?;
+
+        // graphics submission
+        unsafe {
+            let fences = [frame_in_flight.graphics_fence];
+            device.wait_for_fences(&fences, true, u64::MAX)?;
+            device.reset_fences(&fences)?;
+        }
+
+        unsafe {
+            device.reset_command_pool(
+                frame_in_flight.graphics_command.pool,
+                vk::CommandPoolResetFlags::empty(),
+            )
+        }?;
 
         // acquire an image from the swap chain
         let acquire_image_result = unsafe {
@@ -178,83 +238,48 @@ impl GpuFrame {
             .reserve_framebuffers(image_index as usize, self.renderer.count);
         let swapchain_entry = &self.core.swapchain.entries[image_index as usize];
 
-        // prepare command buffers
-        unsafe {
-            device.reset_command_pool(
-                frame_in_flight.command_pool,
-                vk::CommandPoolResetFlags::empty(),
-            )
-        }?;
-
-        // prepare camera
-        let window_drawable_size = self.window.vulkan_drawable_size();
-        let (w, h) = (window_drawable_size.0 as f32, window_drawable_size.1 as f32);
-        args.camera.aspect_ratio = w / h;
-
         // scene
         let scene_args = SceneRendererArgs {
             core: &self.core,
             swapchain_entry,
             window_drawable_size,
             camera: &args.camera,
-            //scene: &state.scene,
             frame_in_flight,
         };
         let scene_command_buffer = self.renderer.scene.draw(scene_args)?;
 
-        // splat
-        let splat_args = SplatRendererArgs {
-            core: &self.core,
-            window_drawable_size,
-            camera: &args.camera,
-            frame_in_flight,
-        };
-        let (
-            splat_compute_command_buffer,
-            splat_graphics_command_buffer,
-        ) = self.renderer.splat.draw(splat_args)?;
-
         // end command buffer and submit
-        let mut compute_command_buffers = vec![
-            splat_compute_command_buffer,
-        ];
-        let mut graphics_command_buffers = vec![
+        let graphics_command_buffers = vec![
             scene_command_buffer,
-            splat_graphics_command_buffer,
         ];
 
-        let wait_dst_stage_mask = [vk::PipelineStageFlags::TOP_OF_PIPE];
-        let submit_infos = [vk::SubmitInfo {
-            s_type: vk::StructureType::SUBMIT_INFO,
-            p_next: std::ptr::null(),
-            wait_semaphore_count: 1,
-            p_wait_semaphores: &frame_in_flight.image_available,
-            p_wait_dst_stage_mask: wait_dst_stage_mask.as_ptr(),
-            command_buffer_count: graphics_command_buffers.len() as u32,
-            p_command_buffers: graphics_command_buffers.as_ptr(),
-            signal_semaphore_count: 1,
-            p_signal_semaphores: &swapchain_entry.present_semaphore,
-        }];
+        let submit_info = vk::SubmitInfo::builder()
+            .wait_semaphores(&[
+                frame_in_flight.compute_semaphore,
+                frame_in_flight.image_available,
+            ])
+            .wait_dst_stage_mask(&[
+                vk::PipelineStageFlags::VERTEX_INPUT,
+                vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+            ])
+            .command_buffers(&graphics_command_buffers)
+            .signal_semaphores(&[swapchain_entry.present_semaphore])
+            .build();
 
         unsafe {
             device.queue_submit(
                 graphics_queue,
-                &submit_infos,
-                frame_in_flight.finished_fence,
+                &[submit_info],
+                frame_in_flight.graphics_fence
             )
         }?;
 
         // present swap chain image
-        let present_info = vk::PresentInfoKHR {
-            s_type: vk::StructureType::PRESENT_INFO_KHR,
-            p_next: std::ptr::null(),
-            wait_semaphore_count: 1,
-            p_wait_semaphores: &swapchain_entry.present_semaphore,
-            swapchain_count: 1,
-            p_swapchains: &self.core.swapchain.swapchain,
-            p_image_indices: &image_index,
-            p_results: std::ptr::null_mut(),
-        };
+        let present_info = vk::PresentInfoKHR::builder()
+            .wait_semaphores(&[swapchain_entry.present_semaphore])
+            .swapchains(&[self.core.swapchain.swapchain])
+            .image_indices(&[image_index])
+            .build();
 
         let queue_present_result = unsafe {
             self.core

@@ -84,20 +84,27 @@ impl GodObject {
         let keyboard = Keyboard::new();
 
         // compile shader
-        let cargo_root = std::env::var("CARGO_MANIFEST_DIR")?;
-
+        //let cargo_root = std::env::var("CARGO_MANIFEST_DIR")?;
+        let exe = std::env::args()
+            .into_iter()
+            .next()
+            .ris_expect("exectuable to be passed")?;
+        let root = Path::new(&exe)
+            .parent().unwrap()
+            .parent().unwrap()
+            .parent().unwrap();
         let shaders = vec![
             "default.glsl",
             "preprocess.glsl",
         ];
 
-        let target_dir = PathBuf::from(&cargo_root)
+        let target_dir = PathBuf::from(&root)
             .join("target")
             .join("shader");
 
         for shader in shaders {
             ris_log::trace!("compile \"{}\"...", shader);
-            let source = PathBuf::from(&cargo_root)
+            let source = PathBuf::from(&root)
                 .join("shader")
                 .join(shader);
 

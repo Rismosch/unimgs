@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::path::PathBuf;
 
 use ash::vk;
@@ -5,6 +6,7 @@ use ash::vk;
 use ris_error::prelude::*;
 use ris_gpu::buffer::Buffer;
 use ris_gpu::core::VulkanCore;
+use ris_gpu::frames_in_flight::CommandBufferKind;
 use ris_gpu::frames_in_flight::FRAMES_IN_FLIGHT;
 use ris_gpu::frames_in_flight::FrameInFlight;
 use ris_gpu::frames_in_flight::RendererId;
@@ -68,9 +70,8 @@ pub struct SplatRenderer {
     frames: Vec<SplatFrame>,
 }
 
-pub struct SplatRendererArgs<'a> {
+pub struct SplatPreprocessArgs<'a> {
     pub core: &'a VulkanCore,
-    //pub swapchain_entry: &'a SwapchainEntry,
     pub window_drawable_size: (u32, u32),
     pub camera: &'a Camera,
     pub frame_in_flight: &'a FrameInFlight,
@@ -198,8 +199,16 @@ impl SplatRenderer {
         ris_error::assert!(descriptor_sets.len() == total_descriptor_set_count)?;
 
         // shaders
-        let cargo_root = std::env::var("CARGO_MANIFEST_DIR")?;
-        let cs_path = PathBuf::from(&cargo_root)
+        //let cargo_root = std::env::var("CARGO_MANIFEST_DIR")?;
+        let exe = std::env::args()
+            .into_iter()
+            .next()
+            .ris_expect("exectuable to be passed")?;
+        let root = Path::new(&exe)
+            .parent().unwrap()
+            .parent().unwrap()
+            .parent().unwrap();
+        let cs_path = PathBuf::from(&root)
             .join("target")
             .join("shader")
             .join("preprocess.comp.spv");
@@ -278,8 +287,8 @@ impl SplatRenderer {
         unsafe {staging.free(device)};
 
         // frames
-        let compute_renderer_id = renderer_registerer.register(0);
-        let graphics_renderer_id = renderer_registerer.register(0);
+        let compute_renderer_id = renderer_registerer.register(CommandBufferKind::Compute);
+        let graphics_renderer_id = renderer_registerer.register(CommandBufferKind::Graphics);
 
         let mut frames = Vec::with_capacity(FRAMES_IN_FLIGHT);
 
@@ -331,11 +340,11 @@ impl SplatRenderer {
         })
     }
 
-    pub fn draw(
+    pub fn preprocess(
         &mut self,
-        args: SplatRendererArgs,
-    ) -> RisResult<(vk::CommandBuffer, vk::CommandBuffer)> {
-        let SplatRendererArgs {
+        args: SplatPreprocessArgs,
+    ) -> RisResult<vk::CommandBuffer> {
+        let SplatPreprocessArgs {
             core,
             window_drawable_size,
             camera,
@@ -346,9 +355,6 @@ impl SplatRenderer {
             instance,
             suitable_device,
             device,
-            graphics_queue,
-            transient_command_pool,
-            swapchain,
             ..
         } = core;
 
@@ -364,8 +370,7 @@ impl SplatRenderer {
         } = &mut self.frames[frame_in_flight.index];
 
         // command buffer
-        let compute_command_buffer = frame_in_flight.primary_command_buffer(self.compute_renderer_id);
-        let graphics_command_buffer = frame_in_flight.primary_command_buffer(self.graphics_renderer_id);
+        let compute_command_buffer = frame_in_flight.command_buffer(self.compute_renderer_id);
         let command_buffer_begin_info = vk::CommandBufferBeginInfo {
             s_type: vk::StructureType::COMMAND_BUFFER_BEGIN_INFO,
             p_next: std::ptr::null(),
@@ -448,16 +453,6 @@ impl SplatRenderer {
             device.end_command_buffer(compute_command_buffer)?;
         }
 
-        // render pass
-        unsafe {
-            device.begin_command_buffer(
-                graphics_command_buffer,
-                &command_buffer_begin_info,
-            )?;
-
-            device.end_command_buffer(graphics_command_buffer)?;
-        }
-
-        Ok((compute_command_buffer, graphics_command_buffer))
+        Ok(compute_command_buffer)
     }
 }
