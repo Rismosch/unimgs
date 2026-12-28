@@ -8,20 +8,19 @@ use ris_error::prelude::*;
 use ris_gpu::core::VulkanCore;
 use ris_gpu::frames_in_flight::FrameInFlightCreateInfo;
 use ris_gpu::frames_in_flight::FramesInFlight;
-use ris_gpu::frames_in_flight::RendererId;
 use ris_gpu::frames_in_flight::RendererRegisterer;
 use ris_math::camera::Camera;
 
 use crate::scene_renderer::SceneRenderer;
 use crate::scene_renderer::SceneRendererArgs;
-use crate::splat_importer::Splat;
+use crate::splat_renderer::Splat;
 use crate::splat_renderer::SplatRenderer;
 use crate::splat_renderer::SplatRendererArgs;
 
 pub struct Renderer {
     count: usize,
     scene: SceneRenderer,
-    splat: Option<SplatRenderer>,
+    splat: SplatRenderer,
     frames_in_flight: FramesInFlight,
 }
 
@@ -34,15 +33,13 @@ impl Renderer {
         unsafe {
             self.frames_in_flight.free(device);
             self.scene.free(device);
-            if let Some(mut splat_renderer) = self.splat.take() {
-                splat_renderer.free(device);
-            }
+            self.splat.free(device);
         }
     }
 
     pub fn alloc(
         core: &VulkanCore,
-        splat: Option<Splat>,
+        splat: Splat,
     ) -> RisResult<Self> {
         let frame_in_flight_create_info = FrameInFlightCreateInfo {
             debugger: &core.debugger,
@@ -61,14 +58,11 @@ impl Renderer {
             &mut renderer_registerer,
         )?;
 
-        let splat = match splat {
-            Some(splat) => Some(SplatRenderer::alloc(
-                core,
-                splat,
-                &mut renderer_registerer,
-            )?),
-            None => None,
-        };
+        let splat = SplatRenderer::alloc(
+            core,
+            splat,
+            &mut renderer_registerer,
+        )?;
 
         let renderer_count = renderer_registerer.info.renderer_count;
 
@@ -211,21 +205,23 @@ impl GpuFrame {
         // splat
         let splat_args = SplatRendererArgs {
             core: &self.core,
+            window_drawable_size,
             camera: &args.camera,
             frame_in_flight,
         };
-        let splat_command_buffer = self.renderer.splat
-            .as_mut()
-            .map(|r| {
-                r.draw(splat_args)
-            })
-            .transpose()?;
+        let (
+            splat_compute_command_buffer,
+            splat_graphics_command_buffer,
+        ) = self.renderer.splat.draw(splat_args)?;
 
         // end command buffer and submit
-        let mut command_buffers = vec![scene_command_buffer];
-        if let Some(splat_command_buffer) = splat_command_buffer {
-            command_buffers.push(splat_command_buffer);
-        }
+        let mut compute_command_buffers = vec![
+            splat_compute_command_buffer,
+        ];
+        let mut graphics_command_buffers = vec![
+            scene_command_buffer,
+            splat_graphics_command_buffer,
+        ];
 
         let wait_dst_stage_mask = [vk::PipelineStageFlags::TOP_OF_PIPE];
         let submit_infos = [vk::SubmitInfo {
@@ -234,8 +230,8 @@ impl GpuFrame {
             wait_semaphore_count: 1,
             p_wait_semaphores: &frame_in_flight.image_available,
             p_wait_dst_stage_mask: wait_dst_stage_mask.as_ptr(),
-            command_buffer_count: command_buffers.len() as u32,
-            p_command_buffers: command_buffers.as_ptr(),
+            command_buffer_count: graphics_command_buffers.len() as u32,
+            p_command_buffers: graphics_command_buffers.as_ptr(),
             signal_semaphore_count: 1,
             p_signal_semaphores: &swapchain_entry.present_semaphore,
         }];

@@ -13,7 +13,6 @@ use crate::glsl_to_spirv_importer;
 use crate::keyboard::Keyboard;
 use crate::gpu_frame::GpuFrame;
 use crate::gpu_frame::Renderer;
-use crate::splat_importer::Splat;
 
 pub struct GodObject {
     // sdl2
@@ -44,26 +43,25 @@ impl GodObject {
         let capacity = splats.iter()
             .map(|x| x.len())
             .fold(0, |acc, x| acc + x);
-        let splat = if capacity == 0 {
-            None
-        } else {
-            let mut splat = Splat{
-                data: Vec::with_capacity(capacity),
-            };
 
-            for Splat { data } in splats.iter_mut() {
-                splat.data.append(data);
-            }
+        if capacity == 0 {
+            return ris_error::new!("no splats! make sure to load a ply that has at least one splat!");
+        }
 
-            ris_log::info!(
-                "combined {} splats! total vertices: {}, memory: {}",
-                splats.len(),
-                splat.len(),
-                ris_io::util::format_byte_len(splat.data.len()),
-            );
+        let mut splat = Vec::with_capacity(capacity);
 
-            Some(splat)
-        };
+        for v in splats.iter_mut() {
+            splat.append(v);
+        }
+
+        ris_log::info!(
+            "combined {} splats! total vertices: {}, memory: {}",
+            splats.len(),
+            splat.len(),
+            ris_io::util::format_byte_len(std::mem::size_of_val(
+                splat.as_slice()
+            )),
+        );
 
 
         // import gltf

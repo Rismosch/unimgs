@@ -175,4 +175,12 @@ impl Buffer {
 
         Ok(())
     }
+
+    pub fn descriptor_info(&self) -> vk::DescriptorBufferInfo {
+        vk::DescriptorBufferInfo {
+            buffer: self.buffer,
+            offset: 0,
+            range: self.size() as vk::DeviceSize,
+        }
+    }
 }

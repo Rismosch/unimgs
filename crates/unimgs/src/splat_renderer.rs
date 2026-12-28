@@ -10,13 +10,36 @@ use ris_gpu::frames_in_flight::FrameInFlight;
 use ris_gpu::frames_in_flight::RendererId;
 use ris_gpu::frames_in_flight::RendererRegisterer;
 use ris_gpu::transient_command::TransientCommandArgs;
-use ris_math::affine;
 use ris_math::camera::Camera;
 use ris_math::matrix::Mat2;
+use ris_math::matrix::Mat3;
+use ris_math::matrix::Mat4;
+use ris_math::matrix::Mat3x2;
+use ris_math::vector::Vec2;
+use ris_math::vector::Vec3;
 
-use crate::splat_importer::Splat;
+#[derive(Default, Debug, Clone, Copy)]
+#[repr(C)]
+pub struct SplatVertex {
+    pub mean: Vec3,
+    pub covariance: Mat3,
+}
+
+pub type Splat = Vec<SplatVertex>;
+
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct UniformBufferObject {
+    pub view: Mat4,
+    pub focal: Vec2,
+    pub tan_fov: Vec2,
+    pub gaussian_count: u32,
+}
 
 pub struct SplatFrame {
+    descriptor: Buffer,
+    descriptor_mapped_memory: *mut UniformBufferObject,
+    descriptor_set: vk::DescriptorSet,
     projected_data: Buffer,
 }
 
@@ -26,7 +49,10 @@ impl SplatFrame {
     /// - May only be called once. Memory must not be freed twice.
     /// - This object must not be used after it was freed
     pub unsafe fn free(&mut self, device: &ash::Device) {
-        unsafe { self.projected_data.free(device) }
+        unsafe {
+            self.descriptor.free(device);
+            self.projected_data.free(device);
+        }
     }
 }
 
@@ -35,16 +61,17 @@ pub struct SplatRenderer {
     descriptor_pool: vk::DescriptorPool,
     pipeline: vk::Pipeline,
     pipeline_layout: vk::PipelineLayout,
+    splat: Splat,
     splat_data: Buffer,
-    covariance_data: Buffer,
-    renderer_id: RendererId,
+    compute_renderer_id: RendererId,
+    graphics_renderer_id: RendererId,
     frames: Vec<SplatFrame>,
 }
 
 pub struct SplatRendererArgs<'a> {
     pub core: &'a VulkanCore,
     //pub swapchain_entry: &'a SwapchainEntry,
-    //pub window_drawable_size: (u32, u32),
+    pub window_drawable_size: (u32, u32),
     pub camera: &'a Camera,
     pub frame_in_flight: &'a FrameInFlight,
 }
@@ -67,7 +94,6 @@ impl SplatRenderer {
             device.destroy_pipeline_layout(self.pipeline_layout, None);
 
             self.splat_data.free(device);
-            self.covariance_data.free(device);
         }
     }
 
@@ -226,13 +252,13 @@ impl SplatRenderer {
         ris_log::info!("write data to gpu...");
         let staging = Buffer::alloc_staging(
             device,
-            splat.data.len(),
+            std::mem::size_of_val(splat.as_slice()),
             physical_device_memory_properties,
         )?;
 
         let splat_data = Buffer::alloc_local(
             device,
-            splat.data.len(),
+            std::mem::size_of_val(splat.as_slice()),
             vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
             physical_device_memory_properties,
         )?;
@@ -244,70 +270,37 @@ impl SplatRenderer {
                 queue: *graphics_queue,
                 command_pool: *transient_command_pool,
             },
-            values: &splat.data,
+            values: &splat,
             gpu_object: &splat_data,
             staging: &staging,
         })?;
 
         unsafe {staging.free(device)};
 
-        // covariance matrices
-        ris_log::warning!("do this in the importer and don't upload the entire splat, only the covariances");
-        let mut covariance_matrices = Vec::with_capacity(splat.len());
-        let mut time_since_last_log = std::time::Instant::now();
-        for i in 0..splat.len() {
-            let now = std::time::Instant::now();
-            let diff = now - time_since_last_log;
-            if diff > std::time::Duration::from_secs(1) {
-                let progress = 97.3 * (i + 1) as f32 / splat.len() as f32;
-                ris_log::trace!(
-                    "pre compute covariance matrices... {:.1}% ({}/{})",
-                    progress, i, splat.len(),
-                );
-                time_since_last_log = now;
-            }
-
-            let g = splat.get(i)?;
-            let r = affine::rotation(g.rotation);
-            let s = affine::scale(g.scale);
-            let sigma = r * s * s.transpose() * r.transpose();
-            covariance_matrices.push(sigma);
-        }
-
-        ris_log::info!("write covariance matrices to gpu...");
-
-        let staging = Buffer::alloc_staging(
-            device,
-            std::mem::size_of_val(covariance_matrices.as_slice()),
-            physical_device_memory_properties,
-        )?;
-
-        let covariance_data = Buffer::alloc_local(
-            device,
-            std::mem::size_of_val(covariance_matrices.as_slice()),
-            vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
-            physical_device_memory_properties,
-        )?;
-
-        ris_gpu::io::write_to_buffer(ris_gpu::io::Args {
-            transient_command_args: TransientCommandArgs {
-                device: device.clone(),
-                queue: *graphics_queue,
-                command_pool: *transient_command_pool,
-            },
-            values: &covariance_matrices,
-            gpu_object: &covariance_data,
-            staging: &staging,
-        })?;
-
-        unsafe {staging.free(device)};
-
         // frames
-        let renderer_id = renderer_registerer.register(0);
+        let compute_renderer_id = renderer_registerer.register(0);
+        let graphics_renderer_id = renderer_registerer.register(0);
 
         let mut frames = Vec::with_capacity(FRAMES_IN_FLIGHT);
 
-        for _ in 0..FRAMES_IN_FLIGHT {
+        for descriptor_set in descriptor_sets {
+            let descriptor = Buffer::alloc(
+                device,
+                std::mem::size_of::<UniformBufferObject>(),
+                vk::BufferUsageFlags::UNIFORM_BUFFER,
+                vk::MemoryPropertyFlags::HOST_VISIBLE,
+                physical_device_memory_properties,
+            )?;
+
+            let descriptor_mapped_memory = unsafe {
+                device.map_memory(
+                    descriptor.memory,
+                    0,
+                    vk::WHOLE_SIZE,
+                    vk::MemoryMapFlags::empty(),
+                )
+            }? as *mut UniformBufferObject;
+
             let projected_data = Buffer::alloc_local(
                 device,
                 splat.len() * std::mem::size_of::<Mat2>(),
@@ -316,6 +309,9 @@ impl SplatRenderer {
             )?;
 
             let frame = SplatFrame {
+                descriptor,
+                descriptor_mapped_memory,
+                descriptor_set,
                 projected_data,
             };
 
@@ -327,17 +323,21 @@ impl SplatRenderer {
             descriptor_pool,
             pipeline,
             pipeline_layout,
-
+            splat,
             splat_data,
-            covariance_data,
-            renderer_id,
+            compute_renderer_id,
+            graphics_renderer_id,
             frames,
         })
     }
 
-    pub fn draw(&mut self, args: SplatRendererArgs) -> RisResult<vk::CommandBuffer> {
+    pub fn draw(
+        &mut self,
+        args: SplatRendererArgs,
+    ) -> RisResult<(vk::CommandBuffer, vk::CommandBuffer)> {
         let SplatRendererArgs {
             core,
+            window_drawable_size,
             camera,
             frame_in_flight,
         } = args;
@@ -357,11 +357,15 @@ impl SplatRenderer {
         };
 
         let SplatFrame {
+            descriptor,
+            descriptor_mapped_memory,
+            descriptor_set,
             projected_data,
         } = &mut self.frames[frame_in_flight.index];
 
         // command buffer
-        let command_buffer = frame_in_flight.primary_command_buffer(self.renderer_id);
+        let compute_command_buffer = frame_in_flight.primary_command_buffer(self.compute_renderer_id);
+        let graphics_command_buffer = frame_in_flight.primary_command_buffer(self.graphics_renderer_id);
         let command_buffer_begin_info = vk::CommandBufferBeginInfo {
             s_type: vk::StructureType::COMMAND_BUFFER_BEGIN_INFO,
             p_next: std::ptr::null(),
@@ -369,13 +373,91 @@ impl SplatRenderer {
             p_inheritance_info: std::ptr::null(),
         };
 
+        // preprocess pass
+        unsafe {
+            device.begin_command_buffer(
+                compute_command_buffer,
+                &command_buffer_begin_info,
+            )?;
+            device.cmd_bind_pipeline(
+                compute_command_buffer,
+                vk::PipelineBindPoint::COMPUTE, 
+                self.pipeline,
+            );
+
+            // assuming square pixels, then focal_x == focal_y
+            let (_, h) = window_drawable_size;
+            let focal_y = 0.5 * h as f32 / f32::tan(0.5 * camera.fovy);
+            let focal = Vec2::new(focal_y);
+
+            let tan_fovy = f32::tan(0.5 * camera.fovy);
+            let tan_fovx = camera.aspect_ratio * tan_fovy;
+            let tan_fov = Vec2(tan_fovx, tan_fovy);
+
+            let ubo = [UniformBufferObject {
+                view: camera.view_matrix(),
+                focal,
+                tan_fov,
+                gaussian_count: self.splat.len() as u32,
+            }];
+
+            ris_gpu::io::write_to_mapped_memory(
+                device,
+                ubo,
+                descriptor.memory,
+                *descriptor_mapped_memory,
+            )?;
+
+            let write_descriptor_sets = [
+                vk::WriteDescriptorSet::builder()
+                    .dst_set(*descriptor_set)
+                    .dst_binding(0)
+                    .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                    .buffer_info(&[descriptor.descriptor_info()])
+                    .build(),
+                vk::WriteDescriptorSet::builder()
+                    .dst_set(*descriptor_set)
+                    .dst_binding(1)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&[self.splat_data.descriptor_info()])
+                    .build(),
+                vk::WriteDescriptorSet::builder()
+                    .dst_set(*descriptor_set)
+                    .dst_binding(2)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&[projected_data.descriptor_info()])
+                    .build(),
+            ];
+            device.update_descriptor_sets(&write_descriptor_sets, &[]);
+
+            device.cmd_bind_descriptor_sets(
+                compute_command_buffer,
+                vk::PipelineBindPoint::COMPUTE,
+                self.pipeline_layout,
+                0,
+                &[*descriptor_set],
+                &[],
+            );
+            let p = self.splat.len() as u32;
+            device.cmd_dispatch(
+                compute_command_buffer,
+                (p + 255) / 256,
+                1,
+                1,
+            );
+            device.end_command_buffer(compute_command_buffer)?;
+        }
 
         // render pass
         unsafe {
-            device.begin_command_buffer(command_buffer, &command_buffer_begin_info)?;
-            device.end_command_buffer(command_buffer)?;
+            device.begin_command_buffer(
+                graphics_command_buffer,
+                &command_buffer_begin_info,
+            )?;
+
+            device.end_command_buffer(graphics_command_buffer)?;
         }
 
-        Ok(command_buffer)
+        Ok((compute_command_buffer, graphics_command_buffer))
     }
 }
