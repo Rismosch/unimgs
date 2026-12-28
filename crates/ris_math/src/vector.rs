@@ -4,17 +4,21 @@ use crate::matrix::Mat2;
 // definition
 //==============================================================================
 
+// std430 vector types
+
 #[derive(Debug, Default, Clone, Copy)]
-#[repr(C)]
+#[repr(C, align(8))]
 pub struct Vec2(pub f32, pub f32);
 
 #[derive(Debug, Default, Clone, Copy)]
-#[repr(C)]
+#[repr(C, align(16))]
 pub struct Vec3(pub f32, pub f32, pub f32);
 
 #[derive(Debug, Default, Clone, Copy)]
-#[repr(C)]
+#[repr(C, align(16))]
 pub struct Vec4(pub f32, pub f32, pub f32, pub f32);
+
+// boolean vector types
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Bvec2(pub bool, pub bool);

@@ -105,6 +105,7 @@ impl SplatRenderer {
     ) -> RisResult<Self> {
         let VulkanCore {
             instance,
+            debugger,
             suitable_device,
             device,
             graphics_queue,
@@ -272,6 +273,18 @@ impl SplatRenderer {
             physical_device_memory_properties,
         )?;
 
+        debugger.set_name(
+            device,
+            splat_data.buffer,
+            "splat_data",
+        )?;
+
+        let test = splat.as_ptr() as *const f32;
+        for i in 0..12 {
+            let value = unsafe {*test.add(i)};
+            ris_log::debug!("test {}", value);
+        }
+
         ris_log::info!("write splat to gpu... (this may take a bit if the splat is large, be patient)");
         ris_gpu::io::write_to_buffer(ris_gpu::io::Args {
             transient_command_args: TransientCommandArgs {
@@ -292,7 +305,7 @@ impl SplatRenderer {
 
         let mut frames = Vec::with_capacity(FRAMES_IN_FLIGHT);
 
-        for descriptor_set in descriptor_sets {
+        for (i, descriptor_set) in descriptor_sets.into_iter().enumerate() {
             let descriptor = Buffer::alloc(
                 device,
                 std::mem::size_of::<UniformBufferObject>(),
@@ -315,6 +328,12 @@ impl SplatRenderer {
                 splat.len() * std::mem::size_of::<Mat2>(),
                 vk::BufferUsageFlags::STORAGE_BUFFER,
                 physical_device_memory_properties,
+            )?;
+
+            debugger.set_name(
+                device,
+                projected_data.buffer,
+                format!("processed_data_{}", i),
             )?;
 
             let frame = SplatFrame {

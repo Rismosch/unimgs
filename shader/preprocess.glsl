@@ -14,11 +14,11 @@ struct Gaussian {
     mat3 covariance;
 };
 
-layout(std140, binding = 1) readonly buffer SplatSSBO {
+layout(std430, binding = 1) readonly buffer SplatSSBO {
     Gaussian gaussians[];
 } splat;
 
-layout(std140, binding = 2) writeonly buffer ProjectedSSBO {
+layout(std430, binding = 2) writeonly buffer ProjectedSSBO {
     mat2 covariance[];
 } projected;
 

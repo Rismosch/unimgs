@@ -1,3 +1,5 @@
+#![allow(non_upper_case_globals)]
+
 use std::ffi::CStr;
 
 use ash::vk;
@@ -14,20 +16,24 @@ struct PreferredExtension {
     dependencies: &'static [Extension],
 }
 
-const VK_KHR_SWAPCHAIN: Extension = ash::extensions::khr::Swapchain::name();
-const VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2: Extension =
-    ash::extensions::khr::GetPhysicalDeviceProperties2::name();
-const VK_EXT_MEMORY_PRIORITY: Extension = ash::vk::ExtMemoryPriorityFn::name();
-const VK_EXT_PAGEABLE_DEVICE_LOCAL_MEMORY: Extension =
+const VK_EXT_memory_priority: Extension =
+    ash::vk::ExtMemoryPriorityFn::name();
+const VK_EXT_pageable_device_local_memory: Extension =
     ash::vk::ExtPageableDeviceLocalMemoryFn::name();
+const VK_KHR_get_physical_device_properties2: Extension =
+    ash::extensions::khr::GetPhysicalDeviceProperties2::name();
+const VK_KHR_swapchain: Extension =
+    ash::extensions::khr::Swapchain::name();
 
-const REQUIRED_DEVICE_EXTENSIONS: &[Extension] = &[VK_KHR_SWAPCHAIN];
+const REQUIRED_DEVICE_EXTENSIONS: &[Extension] = &[
+    VK_KHR_swapchain,
+];
 
 const PREFERRED_DEVICE_EXTENSIONS: &[PreferredExtension] = &[PreferredExtension {
-    name: VK_EXT_PAGEABLE_DEVICE_LOCAL_MEMORY,
+    name: VK_EXT_pageable_device_local_memory,
     dependencies: &[
-        VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2,
-        VK_EXT_MEMORY_PRIORITY,
+        VK_KHR_get_physical_device_properties2,
+        VK_EXT_memory_priority,
     ],
 }];
 

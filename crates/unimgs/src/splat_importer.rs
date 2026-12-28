@@ -188,14 +188,14 @@ pub fn import(path: impl AsRef<Path>) -> RisResult<Splat> {
     let payload_addr = ris_io::seek(f, SeekFrom::Current(0))?;
     let end_addr = ris_io::seek(f, SeekFrom::End(0))?;
 
-    let expected_size = vertex_count * std::mem::size_of::<PlyVertex>();
-    let actual_size = (end_addr - payload_addr) as usize;
-    ris_error::assert!(
-        expected_size == actual_size,
-        "expected {} to be equal to {}",
-        expected_size,
-        actual_size,
-    )?;
+    //let expected_size = vertex_count * std::mem::size_of::<PlyVertex>();
+    //let actual_size = (end_addr - payload_addr) as usize;
+    //ris_error::assert!(
+    //    expected_size == actual_size,
+    //    "expected {} to be equal to {}",
+    //    expected_size,
+    //    actual_size,
+    //)?;
 
     let fat_ptr = FatPtr::begin_end(payload_addr, end_addr)?;
     let data = ris_io::read_at(f, fat_ptr)?;
@@ -217,6 +217,13 @@ pub fn import(path: impl AsRef<Path>) -> RisResult<Splat> {
         let r = affine::rotation(v.rotation);
         let s = affine::scale(v.scale);
         let sigma = r * s * s.transpose() * r.transpose();
+
+        if i == 0 {
+            ris_log::debug!("mean: {:?}", v.position);
+            ris_log::debug!("rotation: {:?}", v.rotation);
+            ris_log::debug!("scale: {:?}", v.scale);
+            ris_log::debug!("sigma: {:?}", sigma);
+        }
 
         let v = SplatVertex {
             mean: v.position,

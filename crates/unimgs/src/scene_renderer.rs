@@ -23,19 +23,19 @@ pub const VERTEX_BINDING_DESCRIPTIONS: [vk::VertexInputBindingDescription; 3] = 
     // vertex
     vk::VertexInputBindingDescription {
         binding: 0,
-        stride: std::mem::size_of::<Vec3>() as u32,
+        stride: 12,
         input_rate: vk::VertexInputRate::VERTEX,
     },
     // normal
     vk::VertexInputBindingDescription {
         binding: 1,
-        stride: std::mem::size_of::<Vec3>() as u32,
+        stride: 12,
         input_rate: vk::VertexInputRate::VERTEX,
     },
     // uv
     vk::VertexInputBindingDescription {
         binding: 2,
-        stride: std::mem::size_of::<Vec2>() as u32,
+        stride: 8,
         input_rate: vk::VertexInputRate::VERTEX,
     },
 ];
