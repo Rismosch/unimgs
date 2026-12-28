@@ -14,6 +14,13 @@ use crate::keyboard::Keyboard;
 use crate::gpu_frame::GpuFrame;
 use crate::gpu_frame::Renderer;
 
+
+const SHADERS: &[&str] = &[
+    "default.glsl",
+    "preprocess.glsl",
+    "splat.glsl",
+];
+
 pub struct GodObject {
     // sdl2
     pub event_pump: EventPump,
@@ -93,16 +100,12 @@ impl GodObject {
             .parent().unwrap()
             .parent().unwrap()
             .parent().unwrap();
-        let shaders = vec![
-            "default.glsl",
-            "preprocess.glsl",
-        ];
 
         let target_dir = PathBuf::from(&root)
             .join("target")
             .join("shader");
 
-        for shader in shaders {
+        for shader in SHADERS {
             ris_log::trace!("compile \"{}\"...", shader);
             let source = PathBuf::from(&root)
                 .join("shader")

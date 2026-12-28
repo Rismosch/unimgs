@@ -16,9 +16,27 @@ use ris_math::camera::Camera;
 use ris_math::matrix::Mat2;
 use ris_math::matrix::Mat3;
 use ris_math::matrix::Mat4;
-use ris_math::matrix::Mat3x2;
 use ris_math::vector::Vec2;
 use ris_math::vector::Vec3;
+
+pub const VERTEX_BINDING_DESCRIPTIONS: [vk::VertexInputBindingDescription; 1] = [
+    // vertex
+    vk::VertexInputBindingDescription {
+        binding: 0,
+        stride: 8,
+        input_rate: vk::VertexInputRate::VERTEX,
+    },
+];
+
+pub const VERTEX_ATTRIBUTE_DESCRIPTIONS: [vk::VertexInputAttributeDescription; 1] = [
+    // vertex
+    vk::VertexInputAttributeDescription {
+        location: 0,
+        binding: 0,
+        format: vk::Format::R32G32_SFLOAT,
+        offset: 0,
+    },
+];
 
 #[derive(Default, Debug, Clone, Copy)]
 #[repr(C)]
@@ -209,24 +227,41 @@ impl SplatRenderer {
             .parent().unwrap()
             .parent().unwrap()
             .parent().unwrap();
-        let cs_path = PathBuf::from(&root)
+        let dir = PathBuf::from(&root)
             .join("target")
-            .join("shader")
+            .join("shader");
+        let cs_path = dir
             .join("preprocess.comp.spv");
+        let vs_path = dir
+            .join("splat.vert.spv");
+        let fs_path = dir
+            .join("splat.frag.spv");
 
         let cs_bytes = std::fs::read(cs_path)?;
-        let cs_module = ris_gpu::shader::create_module(device, &cs_bytes)?;
-        let entry = ris_gpu::shader::ENTRY.as_ptr();
+        let vs_bytes = std::fs::read(vs_path)?;
+        let fs_bytes = std::fs::read(fs_path)?;
 
-        let shader_stage = vk::PipelineShaderStageCreateInfo {
-            s_type: vk::StructureType::PIPELINE_SHADER_STAGE_CREATE_INFO,
-            p_next: std::ptr::null(),
-            flags: vk::PipelineShaderStageCreateFlags::empty(),
-            module: cs_module,
-            p_name: entry,
-            p_specialization_info: std::ptr::null(),
-            stage: vk::ShaderStageFlags::COMPUTE,
-        };
+        let cs_module = ris_gpu::shader::create_module(device, &cs_bytes)?;
+        let vs_module = ris_gpu::shader::create_module(device, &vs_bytes)?;
+        let fs_module = ris_gpu::shader::create_module(device, &fs_bytes)?;
+
+        let compute_shader_stage = vk::PipelineShaderStageCreateInfo::builder()
+            .module(cs_module)
+            .name(ris_gpu::shader::ENTRY)
+            .stage(vk::ShaderStageFlags::COMPUTE)
+            .build();
+
+        let vertex_shader_stage = vk::PipelineShaderStageCreateInfo::builder()
+            .module(vs_module)
+            .name(ris_gpu::shader::ENTRY)
+            .stage(vk::ShaderStageFlags::VERTEX)
+            .build();
+
+        let vertex_shader_stage = vk::PipelineShaderStageCreateInfo::builder()
+            .module(fs_module)
+            .name(ris_gpu::shader::ENTRY)
+            .stage(vk::ShaderStageFlags::FRAGMENT)
+            .build();
 
         // pipeline
         let pipeline_layout_create_info = vk::PipelineLayoutCreateInfo::builder()
@@ -240,7 +275,7 @@ impl SplatRenderer {
 
         let compute_pipeline_create_info = vk::ComputePipelineCreateInfo::builder()
             .layout(pipeline_layout)
-            .stage(shader_stage)
+            .stage(compute_shader_stage)
             .build();
 
         let compute_pipelines = unsafe {
@@ -256,7 +291,11 @@ impl SplatRenderer {
             .next()
             .ris_expect("a compute pipeline to be created")?;
 
-        unsafe { device.destroy_shader_module(cs_module, None) };
+        unsafe {
+            device.destroy_shader_module(cs_module, None);
+            device.destroy_shader_module(vs_module, None);
+            device.destroy_shader_module(fs_module, None);
+        };
 
         // data
         ris_log::info!("write data to gpu...");
