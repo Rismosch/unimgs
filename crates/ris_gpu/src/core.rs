@@ -6,8 +6,6 @@ use sdl2::video::Window;
 
 use ris_error::prelude::*;
 
-use crate::transient_command::TransientCommandArgs;
-
 use super::debug::Debugger;
 use super::suitable_device::SuitableDevice;
 use super::swapchain::Swapchain;
@@ -222,7 +220,7 @@ impl VulkanCore {
                 Some((i, j)) => {
                     let name = to_name.remove(j).1;
                     to_name[i].1.push_str(&format!("_{}", name));
-                },
+                }
                 None => break,
             }
         }

@@ -10,16 +10,11 @@ use ris_gpu::core::VulkanCore;
 use ris_math::camera::Camera;
 
 use crate::glsl_to_spirv_importer;
-use crate::keyboard::Keyboard;
 use crate::gpu_frame::GpuFrame;
 use crate::gpu_frame::Renderer;
+use crate::keyboard::Keyboard;
 
-
-const SHADERS: &[&str] = &[
-    "default.glsl",
-    "preprocess.glsl",
-    "splat.glsl",
-];
+const SHADERS: &[&str] = &["default.glsl", "preprocess.glsl", "splat.glsl"];
 
 pub struct GodObject {
     // sdl2
@@ -47,12 +42,12 @@ impl GodObject {
 
         ris_log::info!("combine splats...");
 
-        let capacity = splats.iter()
-            .map(|x| x.len())
-            .fold(0, |acc, x| acc + x);
+        let capacity = splats.iter().map(|x| x.len()).fold(0, |acc, x| acc + x);
 
         if capacity == 0 {
-            return ris_error::new!("no splats! make sure to load a ply that has at least one splat!");
+            return ris_error::new!(
+                "no splats! make sure to load a ply that has at least one splat!"
+            );
         }
 
         let mut splat = Vec::with_capacity(capacity);
@@ -65,11 +60,8 @@ impl GodObject {
             "combined {} splats! total vertices: {}, memory: {}",
             splats.len(),
             splat.len(),
-            ris_io::util::format_byte_len(std::mem::size_of_val(
-                splat.as_slice()
-            )),
+            ris_io::util::format_byte_len(std::mem::size_of_val(splat.as_slice())),
         );
-
 
         // import gltf
         let mut gltfs = vec![];
@@ -97,25 +89,20 @@ impl GodObject {
             .next()
             .ris_expect("exectuable to be passed")?;
         let root = Path::new(&exe)
-            .parent().unwrap()
-            .parent().unwrap()
-            .parent().unwrap();
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
 
-        let target_dir = PathBuf::from(&root)
-            .join("target")
-            .join("shader");
+        let target_dir = PathBuf::from(&root).join("target").join("shader");
 
         for shader in SHADERS {
             ris_log::trace!("compile \"{}\"...", shader);
-            let source = PathBuf::from(&root)
-                .join("shader")
-                .join(shader);
+            let source = PathBuf::from(&root).join("shader").join(shader);
 
-            glsl_to_spirv_importer::import(
-                source,
-                &target_dir,
-                None::<&Path>,
-            )?;
+            glsl_to_spirv_importer::import(source, &target_dir, None::<&Path>)?;
         }
 
         // video
@@ -132,10 +119,7 @@ impl GodObject {
             .build()?;
 
         let vulkan_core = VulkanCore::alloc("unimgs", &window)?;
-        let renderer = Renderer::alloc(
-            &vulkan_core,
-            splat,
-        )?;
+        let renderer = Renderer::alloc(&vulkan_core, splat)?;
 
         let gpu_frame = GpuFrame {
             duration_since_last_title_change: Duration::ZERO,
@@ -145,7 +129,7 @@ impl GodObject {
         };
 
         // finalize
-        Ok(Self{
+        Ok(Self {
             event_pump,
             keyboard_util,
             keyboard,

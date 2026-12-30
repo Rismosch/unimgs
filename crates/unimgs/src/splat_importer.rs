@@ -213,7 +213,12 @@ pub fn import(path: impl AsRef<Path>) -> RisResult<Splat> {
         let diff = now - time_since_last_log;
         if diff > std::time::Duration::from_secs(1) {
             let progress = 97.3 * (i + 1) as f32 / ply.len() as f32;
-            ris_log::trace!("convert for gpu usage... {:0.1}% ({}/{})", progress, i, ply.len());
+            ris_log::trace!(
+                "convert for gpu usage... {:0.1}% ({}/{})",
+                progress,
+                i,
+                ply.len()
+            );
             time_since_last_log = now;
         }
 
@@ -284,4 +289,3 @@ fn read_line(stream: &mut impl Read) -> RisResult<String> {
     let line = String::from_utf8(bytes)?;
     Ok(line)
 }
-

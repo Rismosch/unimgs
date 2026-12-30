@@ -19,12 +19,6 @@ struct Chunk {
 pub fn import(path: impl AsRef<Path>) -> RisResult<Gltf> {
     let path = path.as_ref();
 
-    let path_file_stem = path
-        .file_stem()
-        .ris_expect("source to have a file stem")?
-        .to_str()
-        .ris_expect("file stem to be valid UTF-8")?;
-
     let mut file = std::fs::File::open(path)?;
     let f = &mut file;
 
@@ -89,6 +83,8 @@ pub fn import(path: impl AsRef<Path>) -> RisResult<Gltf> {
     let json = String::from_utf8(json_chunk.data)?;
     let bin = bin_chunk.data;
     let gltf = Gltf::deserialize(json)?;
+
+    let _ = bin;
 
     Ok(gltf)
 }

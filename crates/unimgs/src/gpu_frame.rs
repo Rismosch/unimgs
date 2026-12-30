@@ -11,11 +11,11 @@ use ris_gpu::frames_in_flight::FramesInFlight;
 use ris_gpu::frames_in_flight::RendererRegisterer;
 use ris_math::camera::Camera;
 
-use crate::splat_renderer::SplatRenderArgs;
 use crate::scene_renderer::SceneRenderer;
 use crate::scene_renderer::SceneRendererArgs;
 use crate::splat_renderer::Splat;
 use crate::splat_renderer::SplatPreprocessArgs;
+use crate::splat_renderer::SplatRenderArgs;
 use crate::splat_renderer::SplatRenderer;
 
 pub struct Renderer {
@@ -38,10 +38,7 @@ impl Renderer {
         }
     }
 
-    pub fn alloc(
-        core: &VulkanCore,
-        splat: Splat,
-    ) -> RisResult<Self> {
+    pub fn alloc(core: &VulkanCore, splat: Splat) -> RisResult<Self> {
         let frame_in_flight_create_info = FrameInFlightCreateInfo {
             debugger: &core.debugger,
             suitable_device: &core.suitable_device,
@@ -54,16 +51,9 @@ impl Renderer {
             info: frame_in_flight_create_info,
         };
 
-        let scene = SceneRenderer::alloc(
-            core,
-            &mut renderer_registerer,
-        )?;
+        let scene = SceneRenderer::alloc(core, &mut renderer_registerer)?;
 
-        let splat = SplatRenderer::alloc(
-            core,
-            splat,
-            &mut renderer_registerer,
-        )?;
+        let splat = SplatRenderer::alloc(core, splat, &mut renderer_registerer)?;
 
         let count = renderer_registerer.info.graphics_count;
         let frames_in_flight = FramesInFlight::alloc(renderer_registerer.info)?;
@@ -74,7 +64,6 @@ impl Renderer {
             splat,
             frames_in_flight,
         })
-
     }
 }
 
@@ -117,10 +106,7 @@ impl GpuFrame {
         Ok(())
     }
 
-    pub fn run<'a>(
-        &mut self,
-        args: GpuFrameArgs,
-    ) -> RisResult<()> {
+    pub fn run<'a>(&mut self, args: GpuFrameArgs) -> RisResult<()> {
         self.duration_since_last_title_change += args.delta_time;
 
         if self.duration_since_last_title_change.as_secs_f32() > 0.25 {
@@ -150,10 +136,7 @@ impl GpuFrame {
         args.camera.aspect_ratio = w / h;
 
         // advance frame in flight
-        let frame_in_flight = self
-            .renderer
-            .frames_in_flight
-            .acquire_next_frame();
+        let frame_in_flight = self.renderer.frames_in_flight.acquire_next_frame();
 
         // compute submission
         unsafe {
@@ -179,9 +162,7 @@ impl GpuFrame {
         let splat_compute_command_buffer = self.renderer.splat.preprocess(splat_args)?;
 
         // end command buffer and submit
-        let compute_command_buffers = vec![
-            splat_compute_command_buffer,
-        ];
+        let compute_command_buffers = vec![splat_compute_command_buffer];
 
         let submit_info = vk::SubmitInfo::builder()
             .command_buffers(&compute_command_buffers)
@@ -189,11 +170,7 @@ impl GpuFrame {
             .build();
 
         unsafe {
-            device.queue_submit(
-                compute_queue,
-                &[submit_info],
-                frame_in_flight.compute_fence,
-            )
+            device.queue_submit(compute_queue, &[submit_info], frame_in_flight.compute_fence)
         }?;
 
         // graphics submission
@@ -260,10 +237,7 @@ impl GpuFrame {
         let splat_graphics_command_buffer = self.renderer.splat.draw(splat_args)?;
 
         // end command buffer and submit
-        let graphics_command_buffers = vec![
-            scene_command_buffer,
-            splat_graphics_command_buffer,
-        ];
+        let graphics_command_buffers = vec![scene_command_buffer, splat_graphics_command_buffer];
 
         let submit_info = vk::SubmitInfo::builder()
             .wait_semaphores(&[
@@ -282,7 +256,7 @@ impl GpuFrame {
             device.queue_submit(
                 graphics_queue,
                 &[submit_info],
-                frame_in_flight.graphics_fence
+                frame_in_flight.graphics_fence,
             )
         }?;
 

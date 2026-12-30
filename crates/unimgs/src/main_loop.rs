@@ -107,7 +107,7 @@ pub fn run(mut god_object: GodObject) -> RisResult<()> {
             camera.orientation = rot * camera.orientation
         }
 
-        if keyboard.is_hold(Scancode::K) || keyboard.is_hold(Scancode::Down){
+        if keyboard.is_hold(Scancode::K) || keyboard.is_hold(Scancode::Down) {
             let axis = camera.orientation.rotate(Vec3::LEFT);
             let rot = Quat::from_angle_axis(rotation_speed, axis);
             camera.orientation = rot * camera.orientation

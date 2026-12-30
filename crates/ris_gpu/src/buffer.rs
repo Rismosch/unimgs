@@ -84,7 +84,7 @@ impl Buffer {
             staging: &staging,
         })?;
 
-        unsafe {staging.free(&device)};
+        unsafe { staging.free(&device) };
 
         return Ok(buffer);
     }

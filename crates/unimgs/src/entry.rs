@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
 use ris_error::prelude::*;
+use ris_log::log::IAppender;
 use ris_log::log::LogMode;
 use ris_log::log_level::LogLevel;
-use ris_log::log::IAppender;
 
 use crate::console_appender::ConsoleAppender;
 use crate::god_object::GodObject;

@@ -2,9 +2,9 @@ use ash::vk;
 
 use ris_error::prelude::*;
 
-use super::debug::Debugger;
 use super::command::Command;
 use super::command::CommandCreateInfo;
+use super::debug::Debugger;
 use super::suitable_device::SuitableDevice;
 
 // with no frames in flight (FRAMES_IN_FLIGHT == 1), we always
@@ -43,7 +43,6 @@ pub struct FramesInFlight {
     pub current_frame: usize,
 }
 
-
 pub struct FrameInFlight {
     pub index: usize,
 
@@ -56,7 +55,6 @@ pub struct FrameInFlight {
     pub graphics_semaphore: vk::Semaphore,
     pub image_available: vk::Semaphore,
 }
-
 
 pub struct RendererRegisterer<'a> {
     pub info: FrameInFlightCreateInfo<'a>,
@@ -83,18 +81,15 @@ impl<'a> FrameInFlightCreateInfo<'a> {
                 let index = self.graphics_count;
                 self.graphics_count += 1;
                 index
-            },
+            }
             CommandBufferKind::Compute => {
                 let index = self.compute_count;
                 self.compute_count += 1;
                 index
-            },
+            }
         };
 
-        let id = RendererId {
-            index,
-            kind,
-        };
+        let id = RendererId { index, kind };
 
         ris_log::trace!("registered {:?}", id);
 
@@ -169,22 +164,14 @@ impl FramesInFlight {
                 flags: vk::FenceCreateFlags::SIGNALED,
             };
 
-            let compute_fence = unsafe {
-                device.create_fence(&fence_create_info, None)
-            }?;
-            let graphics_fence = unsafe {
-                device.create_fence(&fence_create_info, None)
-            }?;
+            let compute_fence = unsafe { device.create_fence(&fence_create_info, None) }?;
+            let graphics_fence = unsafe { device.create_fence(&fence_create_info, None) }?;
 
-            let compute_semaphore = unsafe {
-                device.create_semaphore(&semaphore_create_info, None)
-            }?;
-            let graphics_semaphore = unsafe {
-                device.create_semaphore(&semaphore_create_info, None)
-            }?;
-            let image_available = unsafe {
-                device.create_semaphore(&semaphore_create_info, None)
-            }?;
+            let compute_semaphore =
+                unsafe { device.create_semaphore(&semaphore_create_info, None) }?;
+            let graphics_semaphore =
+                unsafe { device.create_semaphore(&semaphore_create_info, None) }?;
+            let image_available = unsafe { device.create_semaphore(&semaphore_create_info, None) }?;
 
             debugger.set_name(
                 device,
@@ -245,11 +232,8 @@ impl FramesInFlight {
 impl FrameInFlight {
     pub fn command_buffer(&self, id: RendererId) -> vk::CommandBuffer {
         match id.kind {
-            CommandBufferKind::Graphics =>
-                self.graphics_command.primary_buffers[id.index],
-            CommandBufferKind::Compute => {
-                self.compute_command.primary_buffers[id.index]
-            },
+            CommandBufferKind::Graphics => self.graphics_command.primary_buffers[id.index],
+            CommandBufferKind::Compute => self.compute_command.primary_buffers[id.index],
         }
     }
 }

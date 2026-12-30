@@ -16,8 +16,8 @@ use ris_gpu::transient_command::TransientCommandArgs;
 use ris_io::FatPtr;
 use ris_math::camera::Camera;
 use ris_math::matrix::Mat4;
-use ris_math::vector::Vec3;
 use ris_math::vector::Vec2;
+use ris_math::vector::Vec3;
 
 pub const VERTEX_BINDING_DESCRIPTIONS: [vk::VertexInputBindingDescription; 3] = [
     // vertex
@@ -182,9 +182,18 @@ impl SceneRenderer {
 
         let limits = physical_device_properties.limits;
         ris_log::debug!("limits:");
-        ris_log::debug!(" - maxComputeWorkGroupCount: {:?}", limits.max_compute_work_group_count);
-        ris_log::debug!(" - maxComputeWorkGroupInvocations: {}", limits.max_compute_work_group_invocations);
-        ris_log::debug!(" - maxComputeWorkGroupSize: {:?}", limits.max_compute_work_group_size);
+        ris_log::debug!(
+            " - maxComputeWorkGroupCount: {:?}",
+            limits.max_compute_work_group_count
+        );
+        ris_log::debug!(
+            " - maxComputeWorkGroupInvocations: {}",
+            limits.max_compute_work_group_invocations
+        );
+        ris_log::debug!(
+            " - maxComputeWorkGroupSize: {:?}",
+            limits.max_compute_work_group_size
+        );
 
         // push constants
         let push_constant_range = [vk::PushConstantRange {
@@ -271,9 +280,12 @@ impl SceneRenderer {
             .next()
             .ris_expect("exectuable to be passed")?;
         let root = Path::new(&exe)
-            .parent().unwrap()
-            .parent().unwrap()
-            .parent().unwrap();
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
         let vs_path = PathBuf::from(&root)
             .join("target")
             .join("shader")
@@ -615,16 +627,8 @@ impl SceneRenderer {
             Vec3(0.0, 1.0, 0.5),
             Vec3(0.5, 1.0, -0.5),
         ];
-        let normals = vec![
-            Vec3::FORWARD,
-            Vec3::FORWARD,
-            Vec3::FORWARD,
-        ];
-        let uvs = vec![
-            Vec2(0.0, 0.0),
-            Vec2(0.0, 1.0),
-            Vec2(1.0, 0.0),
-        ];
+        let normals = vec![Vec3::FORWARD, Vec3::FORWARD, Vec3::FORWARD];
+        let uvs = vec![Vec2(0.0, 0.0), Vec2(0.0, 1.0), Vec2(1.0, 0.0)];
         let indices = vec![0, 1, 2];
 
         let mut cursor = std::io::Cursor::new(vec![]);
@@ -661,16 +665,14 @@ impl SceneRenderer {
 
         let data = cursor.into_inner();
 
-        let staging = Buffer::alloc_staging(
-            device,
-            data.len(),
-            physical_device_memory_properties,
-        )?;
+        let staging = Buffer::alloc_staging(device, data.len(), physical_device_memory_properties)?;
 
         let mesh_buffer = Buffer::alloc_local(
             device,
             data.len(),
-            vk::BufferUsageFlags::TRANSFER_DST | vk::BufferUsageFlags::VERTEX_BUFFER | vk::BufferUsageFlags::INDEX_BUFFER,
+            vk::BufferUsageFlags::TRANSFER_DST
+                | vk::BufferUsageFlags::VERTEX_BUFFER
+                | vk::BufferUsageFlags::INDEX_BUFFER,
             physical_device_memory_properties,
         )?;
 
@@ -685,7 +687,7 @@ impl SceneRenderer {
             staging: &staging,
         })?;
 
-        unsafe {staging.free(&device)};
+        unsafe { staging.free(&device) };
 
         // finalize
         Ok(Self {
@@ -718,18 +720,8 @@ impl SceneRenderer {
         } = args;
 
         let VulkanCore {
-            instance,
-            suitable_device,
-            device,
-            graphics_queue,
-            transient_command_pool,
-            swapchain,
-            ..
+            device, swapchain, ..
         } = core;
-
-        let physical_device_memory_properties = unsafe {
-            instance.get_physical_device_memory_properties(suitable_device.physical_device)
-        };
 
         let SwapchainEntry {
             viewport_image_view,
@@ -854,20 +846,18 @@ impl SceneRenderer {
                 range: std::mem::size_of::<UniformBufferObject>() as vk::DeviceSize,
             }];
 
-            let write_descriptor_sets = [
-                vk::WriteDescriptorSet {
-                    s_type: vk::StructureType::WRITE_DESCRIPTOR_SET,
-                    p_next: std::ptr::null(),
-                    dst_set: *descriptor_set,
-                    dst_binding: 0,
-                    dst_array_element: 0,
-                    descriptor_count: descriptor_buffer_info.len() as u32,
-                    descriptor_type: vk::DescriptorType::UNIFORM_BUFFER,
-                    p_image_info: std::ptr::null(),
-                    p_buffer_info: descriptor_buffer_info.as_ptr(),
-                    p_texel_buffer_view: std::ptr::null(),
-                },
-            ];
+            let write_descriptor_sets = [vk::WriteDescriptorSet {
+                s_type: vk::StructureType::WRITE_DESCRIPTOR_SET,
+                p_next: std::ptr::null(),
+                dst_set: *descriptor_set,
+                dst_binding: 0,
+                dst_array_element: 0,
+                descriptor_count: descriptor_buffer_info.len() as u32,
+                descriptor_type: vk::DescriptorType::UNIFORM_BUFFER,
+                p_image_info: std::ptr::null(),
+                p_buffer_info: descriptor_buffer_info.as_ptr(),
+                p_texel_buffer_view: std::ptr::null(),
+            }];
 
             device.update_descriptor_sets(&write_descriptor_sets, &[]);
 
@@ -897,16 +887,8 @@ impl SceneRenderer {
             device.cmd_bind_vertex_buffers(
                 command_buffer,
                 0,
-                &[
-                    self.mesh.buffer,
-                    self.mesh.buffer,
-                    self.mesh.buffer,
-                ],
-                &[
-                    self.p_vertices.addr,
-                    self.p_normals.addr,
-                    self.p_uvs.addr,
-                ],
+                &[self.mesh.buffer, self.mesh.buffer, self.mesh.buffer],
+                &[self.p_vertices.addr, self.p_normals.addr, self.p_uvs.addr],
             );
 
             device.cmd_bind_index_buffer(

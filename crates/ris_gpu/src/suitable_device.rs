@@ -16,18 +16,14 @@ struct PreferredExtension {
     dependencies: &'static [Extension],
 }
 
-const VK_EXT_memory_priority: Extension =
-    ash::vk::ExtMemoryPriorityFn::name();
+const VK_EXT_memory_priority: Extension = ash::vk::ExtMemoryPriorityFn::name();
 const VK_EXT_pageable_device_local_memory: Extension =
     ash::vk::ExtPageableDeviceLocalMemoryFn::name();
 const VK_KHR_get_physical_device_properties2: Extension =
     ash::extensions::khr::GetPhysicalDeviceProperties2::name();
-const VK_KHR_swapchain: Extension =
-    ash::extensions::khr::Swapchain::name();
+const VK_KHR_swapchain: Extension = ash::extensions::khr::Swapchain::name();
 
-const REQUIRED_DEVICE_EXTENSIONS: &[Extension] = &[
-    VK_KHR_swapchain,
-];
+const REQUIRED_DEVICE_EXTENSIONS: &[Extension] = &[VK_KHR_swapchain];
 
 const PREFERRED_DEVICE_EXTENSIONS: &[PreferredExtension] = &[PreferredExtension {
     name: VK_EXT_pageable_device_local_memory,
@@ -261,9 +257,7 @@ impl SuitableDevice {
                     continue;
                 }
 
-                let graphics = queue_family
-                    .queue_flags
-                    .contains(vk::QueueFlags::GRAPHICS);
+                let graphics = queue_family.queue_flags.contains(vk::QueueFlags::GRAPHICS);
                 let present = unsafe {
                     surface_loader.get_physical_device_surface_support(
                         physical_device,
@@ -273,7 +267,7 @@ impl SuitableDevice {
                 }?;
                 let compute = queue_family.queue_flags.contains(vk::QueueFlags::COMPUTE);
 
-                queue_supports.push(QueueSupport{
+                queue_supports.push(QueueSupport {
                     index: i,
                     graphics,
                     present,
@@ -284,12 +278,14 @@ impl SuitableDevice {
             // a preferred queue supports all flags
             let preferred_queue = queue_supports
                 .iter()
-                .find(|QueueSupport {
-                    index: _,
-                    graphics,
-                    present,
-                    compute,
-                }| *graphics && *present && *compute)
+                .find(
+                    |QueueSupport {
+                         index: _,
+                         graphics,
+                         present,
+                         compute,
+                     }| *graphics && *present && *compute,
+                )
                 .cloned();
 
             let (graphics, present, compute) = match preferred_queue {
@@ -301,7 +297,13 @@ impl SuitableDevice {
                     let mut present_queue = None;
                     let mut compute_queue = None;
 
-                    for QueueSupport { index, graphics, present, compute } in queue_supports.into_iter() {
+                    for QueueSupport {
+                        index,
+                        graphics,
+                        present,
+                        compute,
+                    } in queue_supports.into_iter()
+                    {
                         if graphics {
                             graphics_queue = Some(index);
                         }
@@ -315,7 +317,9 @@ impl SuitableDevice {
                         }
                     }
 
-                    if let (Some(graphics), Some(present), Some(compute)) = (graphics_queue, present_queue, compute_queue) {
+                    if let (Some(graphics), Some(present), Some(compute)) =
+                        (graphics_queue, present_queue, compute_queue)
+                    {
                         (graphics, present, compute)
                     } else {
                         continue; // device does not have all necessary queues. skip

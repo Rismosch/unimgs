@@ -67,7 +67,6 @@ impl std::fmt::Display for ShaderKind {
             ShaderKind::Geometry => write!(f, "{}", GEOMETRY),
             ShaderKind::Fragment => write!(f, "{}", FRAGMENT),
             ShaderKind::Compute => write!(f, "{}", COMPUTE),
-
         }
     }
 }
@@ -289,7 +288,7 @@ pub fn import(
                 let o = string_to_region_kind(splits[2], file, line)?;
 
                 current_region = Region::IO(i, o);
-            },
+            }
             MACRO_DEFINE => {
                 add_define(
                     &current_region,
@@ -299,7 +298,7 @@ pub fn import(
                     file,
                     line,
                 )?;
-            },
+            }
             MACRO_INCLUDE => {
                 let file_path = PathBuf::from(file);
                 let root_dir = file_path
@@ -330,7 +329,7 @@ pub fn import(
                     file,
                     line,
                 )?;
-            },
+            }
             _ => {
                 add_content(
                     input_line,

@@ -27,28 +27,19 @@ impl Command {
     pub unsafe fn free(&mut self, device: &ash::Device) {
         unsafe {
             if !self.secondary_buffers.is_empty() {
-                device.free_command_buffers(
-                    self.pool,
-                    &self.secondary_buffers,
-                );
+                device.free_command_buffers(self.pool, &self.secondary_buffers);
             }
 
             if !self.primary_buffers.is_empty() {
-                device.free_command_buffers(
-                    self.pool,
-                    &self.primary_buffers,
-                );
+                device.free_command_buffers(self.pool, &self.primary_buffers);
             }
 
-            device.destroy_command_pool(
-                self.pool,
-                None,
-            );
+            device.destroy_command_pool(self.pool, None);
         }
     }
 
     pub fn alloc<'a>(info: CommandCreateInfo<'a>) -> RisResult<Self> {
-        let CommandCreateInfo { 
+        let CommandCreateInfo {
             device,
             debugger,
             queue_family_index,
@@ -63,13 +54,8 @@ impl Command {
             .queue_family_index(queue_family_index)
             .build();
 
-        let command_pool =
-            unsafe { device.create_command_pool(&command_pool_create_info, None) }?;
-        debugger.set_name(
-            device,
-            command_pool,
-            format!("command_pool_{}", name),
-        )?;
+        let command_pool = unsafe { device.create_command_pool(&command_pool_create_info, None) }?;
+        debugger.set_name(device, command_pool, format!("command_pool_{}", name))?;
 
         let command_buffer_allocate_info = vk::CommandBufferAllocateInfo::builder()
             .command_pool(command_pool)

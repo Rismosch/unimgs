@@ -147,7 +147,6 @@ pub struct SplatRenderArgs<'a> {
     pub window_drawable_size: (u32, u32),
     pub camera: &'a Camera,
     pub frame_in_flight: &'a FrameInFlight,
-
 }
 
 impl SplatRenderer {
@@ -372,18 +371,16 @@ impl SplatRenderer {
             .next()
             .ris_expect("exectuable to be passed")?;
         let root = Path::new(&exe)
-            .parent().unwrap()
-            .parent().unwrap()
-            .parent().unwrap();
-        let dir = PathBuf::from(&root)
-            .join("target")
-            .join("shader");
-        let cs_path = dir
-            .join("preprocess.comp.spv");
-        let vs_path = dir
-            .join("splat.vert.spv");
-        let fs_path = dir
-            .join("splat.frag.spv");
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let dir = PathBuf::from(&root).join("target").join("shader");
+        let cs_path = dir.join("preprocess.comp.spv");
+        let vs_path = dir.join("splat.vert.spv");
+        let fs_path = dir.join("splat.frag.spv");
 
         let cs_bytes = std::fs::read(cs_path)?;
         let vs_bytes = std::fs::read(vs_path)?;
@@ -412,18 +409,13 @@ impl SplatRenderer {
             .build();
 
         // compute pipeline
-        let (
-            compute_pipeline_layout,
-            compute_pipeline,
-        ) = {
+        let (compute_pipeline_layout, compute_pipeline) = {
             let pipeline_layout_create_info = vk::PipelineLayoutCreateInfo::builder()
                 .set_layouts(&compute_descriptor_set_layout_vec)
                 .build();
 
-            let pipeline_layout = unsafe{device.create_pipeline_layout(
-                &pipeline_layout_create_info,
-                None,
-            )}?;
+            let pipeline_layout =
+                unsafe { device.create_pipeline_layout(&pipeline_layout_create_info, None) }?;
 
             let pipeline_create_info = vk::ComputePipelineCreateInfo::builder()
                 .layout(pipeline_layout)
@@ -443,18 +435,11 @@ impl SplatRenderer {
                 .next()
                 .ris_expect("a compute pipeline to be created")?;
 
-            (
-                pipeline_layout,
-                pipeline,
-            )
+            (pipeline_layout, pipeline)
         };
 
         // graphics pipeline
-        let (
-            graphics_render_pass,
-            graphics_pipeline_layout,
-            graphics_pipeline,
-        ) = {
+        let (graphics_render_pass, graphics_pipeline_layout, graphics_pipeline) = {
             // stages
             let stages = [vertex_shader_stage, fragment_shader_stage];
 
@@ -530,10 +515,7 @@ impl SplatRenderer {
 
             // dynamic state
             let dynamic_state = vk::PipelineDynamicStateCreateInfo::builder()
-                .dynamic_states(&[
-                    vk::DynamicState::SCISSOR,
-                    vk::DynamicState::VIEWPORT,
-                ])
+                .dynamic_states(&[vk::DynamicState::SCISSOR, vk::DynamicState::VIEWPORT])
                 .build();
 
             // layout
@@ -541,10 +523,8 @@ impl SplatRenderer {
                 .set_layouts(&graphics_descriptor_set_layout_vec)
                 .build();
 
-            let pipeline_layout = unsafe {device.create_pipeline_layout(
-                &pipeline_layout_create_info,
-                None,
-            )}?;
+            let pipeline_layout =
+                unsafe { device.create_pipeline_layout(&pipeline_layout_create_info, None) }?;
 
             // render pass
             let attachments = [
@@ -570,32 +550,34 @@ impl SplatRenderer {
                     .build(),
             ];
 
-            let subpasses = [
-                vk::SubpassDescription::builder()
-                    .color_attachments(&[vk::AttachmentReference {
-                        attachment: 0,
-                        layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
-                    }])
-                    .depth_stencil_attachment(&vk::AttachmentReference {
-                        attachment: 1,
-                        layout: vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-                    })
-                    .build(),
-            ];
+            let subpasses = [vk::SubpassDescription::builder()
+                .color_attachments(&[vk::AttachmentReference {
+                    attachment: 0,
+                    layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                }])
+                .depth_stencil_attachment(&vk::AttachmentReference {
+                    attachment: 1,
+                    layout: vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                })
+                .build()];
 
-            let dependencies = [
-                vk::SubpassDependency::builder()
-                    .src_subpass(vk::SUBPASS_EXTERNAL)
-                    .dst_subpass(0)
-                    .src_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
-                | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS)
-                    .dst_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
-                | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS)
-                    .src_access_mask(vk::AccessFlags::empty())
-                    .dst_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE
-                | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE)
-                    .build(),
-            ];
+            let dependencies = [vk::SubpassDependency::builder()
+                .src_subpass(vk::SUBPASS_EXTERNAL)
+                .dst_subpass(0)
+                .src_stage_mask(
+                    vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+                        | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS,
+                )
+                .dst_stage_mask(
+                    vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+                        | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS,
+                )
+                .src_access_mask(vk::AccessFlags::empty())
+                .dst_access_mask(
+                    vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+                        | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
+                )
+                .build()];
 
             let render_pass_create_info = vk::RenderPassCreateInfo::builder()
                 .attachments(&attachments)
@@ -633,11 +615,7 @@ impl SplatRenderer {
                 .next()
                 .ris_expect("a graphics pipline to be created")?;
 
-            (
-                render_pass,
-                pipeline_layout,
-                pipeline,
-            )
+            (render_pass, pipeline_layout, pipeline)
         }; // END graphics pipeline
 
         unsafe {
@@ -661,19 +639,17 @@ impl SplatRenderer {
             physical_device_memory_properties,
         )?;
 
-        debugger.set_name(
-            device,
-            splat_data.buffer,
-            "splat_data",
-        )?;
+        debugger.set_name(device, splat_data.buffer, "splat_data")?;
 
         let test = splat.as_ptr() as *const f32;
         for i in 0..16 {
-            let value = unsafe {*test.add(i)};
+            let value = unsafe { *test.add(i) };
             ris_log::debug!("test {}", value);
         }
 
-        ris_log::info!("write splat to gpu... (this may take a bit if the splat is large, be patient)");
+        ris_log::info!(
+            "write splat to gpu... (this may take a bit if the splat is large, be patient)"
+        );
         ris_gpu::io::write_to_buffer(ris_gpu::io::Args {
             transient_command_args: TransientCommandArgs {
                 device: device.clone(),
@@ -685,16 +661,16 @@ impl SplatRenderer {
             staging: &staging,
         })?;
 
-        unsafe {staging.free(device)};
+        unsafe { staging.free(device) };
 
         // screen mesh
         ris_log::info!("allocate screen quad...");
 
         let vertices = vec![
-            Vec2(-1.0,  1.0),
+            Vec2(-1.0, 1.0),
             Vec2(-1.0, -1.0),
-            Vec2( 1.0,  1.0),
-            Vec2( 1.0, -1.0),
+            Vec2(1.0, 1.0),
+            Vec2(1.0, -1.0),
         ];
 
         let indices = vec![0, 1, 2, 3, 2, 1];
@@ -740,11 +716,7 @@ impl SplatRenderer {
             data: mesh_buffer,
         };
 
-        debugger.set_name(
-            device,
-            mesh.data.buffer,
-            "screen_space_mesh",
-        )?;
+        debugger.set_name(device, mesh.data.buffer, "screen_space_mesh")?;
 
         // frames
         let compute_renderer_id = renderer_registerer.register(CommandBufferKind::Compute);
@@ -752,16 +724,10 @@ impl SplatRenderer {
 
         let mut frames = Vec::with_capacity(FRAMES_IN_FLIGHT);
 
-        let descriptor_sets = std::iter::zip(
-            compute_descriptor_sets, 
-            graphics_descriptor_sets,
-        );
+        let descriptor_sets = std::iter::zip(compute_descriptor_sets, graphics_descriptor_sets);
 
         for (i, descriptor_set) in descriptor_sets.into_iter().enumerate() {
-            let (
-                compute_descriptor_set,
-                graphics_descriptor_set,
-            ) = descriptor_set;
+            let (compute_descriptor_set, graphics_descriptor_set) = descriptor_set;
 
             // compute
             let compute_descriptor = Buffer::alloc(
@@ -830,7 +796,7 @@ impl SplatRenderer {
             frames.push(frame);
         }
 
-        Ok(Self{
+        Ok(Self {
             // compute
             compute_descriptor_set_layout,
             compute_descriptor_pool,
@@ -856,10 +822,7 @@ impl SplatRenderer {
         })
     }
 
-    pub fn preprocess(
-        &mut self,
-        args: SplatPreprocessArgs,
-    ) -> RisResult<vk::CommandBuffer> {
+    pub fn preprocess(&mut self, args: SplatPreprocessArgs) -> RisResult<vk::CommandBuffer> {
         let SplatPreprocessArgs {
             core,
             window_drawable_size,
@@ -867,16 +830,7 @@ impl SplatRenderer {
             frame_in_flight,
         } = args;
 
-        let VulkanCore {
-            instance,
-            suitable_device,
-            device,
-            ..
-        } = core;
-
-        let physical_device_memory_properties = unsafe {
-            instance.get_physical_device_memory_properties(suitable_device.physical_device)
-        };
+        let VulkanCore { device, .. } = core;
 
         let SplatFrame {
             compute_descriptor: descriptor,
@@ -895,13 +849,10 @@ impl SplatRenderer {
 
         // preprocess pass
         unsafe {
-            device.begin_command_buffer(
-                command_buffer,
-                &command_buffer_begin_info,
-            )?;
+            device.begin_command_buffer(command_buffer, &command_buffer_begin_info)?;
             device.cmd_bind_pipeline(
                 command_buffer,
-                vk::PipelineBindPoint::COMPUTE, 
+                vk::PipelineBindPoint::COMPUTE,
                 self.compute_pipeline,
             );
 
@@ -962,22 +913,14 @@ impl SplatRenderer {
             );
 
             let p = self.splat.len() as u32;
-            device.cmd_dispatch(
-                command_buffer,
-                (p + 255) / 256,
-                1,
-                1,
-            );
+            device.cmd_dispatch(command_buffer, (p + 255) / 256, 1, 1);
             device.end_command_buffer(command_buffer)?;
         }
 
         Ok(command_buffer)
     }
 
-    pub fn draw(
-        &mut self,
-        args: SplatRenderArgs,
-    ) -> RisResult<vk::CommandBuffer> {
+    pub fn draw(&mut self, args: SplatRenderArgs) -> RisResult<vk::CommandBuffer> {
         let SplatRenderArgs {
             core,
             swapchain_entry,
@@ -987,16 +930,8 @@ impl SplatRenderer {
         } = args;
 
         let VulkanCore {
-            instance,
-            suitable_device,
-            device,
-            swapchain,
-            ..
+            device, swapchain, ..
         } = core;
-
-        let physical_device_memory_properties = unsafe {
-            instance.get_physical_device_memory_properties(suitable_device.physical_device)
-        };
 
         let SwapchainEntry {
             viewport_image_view,
@@ -1030,10 +965,7 @@ impl SplatRenderer {
 
         // preprocess pass
         unsafe {
-            device.begin_command_buffer(
-                command_buffer,
-                &command_buffer_begin_info,
-            )?;
+            device.begin_command_buffer(command_buffer, &command_buffer_begin_info)?;
 
             let framebuffer = swapchain_entry.alloc_framebuffer(
                 self.graphics_renderer_id,
@@ -1045,7 +977,7 @@ impl SplatRenderer {
                 .render_pass(self.graphics_render_pass)
                 .framebuffer(framebuffer)
                 .render_area(vk::Rect2D {
-                    offset: vk::Offset2D {x: 0, y: 0},
+                    offset: vk::Offset2D { x: 0, y: 0 },
                     extent: swapchain.extent,
                 })
                 .build();
@@ -1133,14 +1065,7 @@ impl SplatRenderer {
                 self.mesh.index_type,
             );
 
-            device.cmd_draw_indexed(
-                command_buffer,
-                self.mesh.index_count,
-                1,
-                0,
-                0,
-                0,
-            );
+            device.cmd_draw_indexed(command_buffer, self.mesh.index_count, 1, 0, 0, 0);
 
             device.cmd_end_render_pass(command_buffer);
             device.end_command_buffer(command_buffer)?;
