@@ -1,3 +1,4 @@
+use core::f32;
 use std::io::Read;
 use std::io::SeekFrom;
 use std::path::Path;
@@ -9,21 +10,21 @@ use ris_math::quaternion::Quat;
 use ris_math::vector::Vec3;
 use ris_math::vector::Vec4;
 
+use crate::splat_renderer::Gaussian3D;
 use crate::splat_renderer::Splat;
-use crate::splat_renderer::SplatVertex;
 
 const F_REST_LEN: usize = 45;
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
 pub struct PlyVertex {
-    pub position: Vec3,
-    pub normal: Vec3,
-    pub f_dc: Vec3,
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
+    pub f_dc: [f32; 3],
     pub f_rest: [f32; F_REST_LEN],
     pub opacity: f32,
-    pub scale: Vec3,
-    pub rotation: Quat,
+    pub scale: [f32; 3],
+    pub rotation: [f32; 4],
 }
 
 #[derive(Default, Debug, Clone)]
@@ -42,17 +43,19 @@ impl Ply {
         let addr = index * std::mem::size_of::<PlyVertex>();
         ris_io::seek(f, SeekFrom::Start(addr as u64))?;
 
-        let position = ris_io::read_vec3(f)?;
-        let normal = ris_io::read_vec3(f)?;
-        let f_dc = ris_io::read_vec3(f)?;
+        let position = ris_io::read_vec3(f)?.into();
+        let normal = ris_io::read_vec3(f)?.into();
+        let f_dc = ris_io::read_vec3(f)?.into();
         let mut f_rest = [0.0; F_REST_LEN];
         for x in f_rest.iter_mut() {
             *x = ris_io::read_f32(f)?;
         }
         let opacity = ris_io::read_f32(f)?;
-        let scale = ris_io::read_vec3(f)?;
+        let scale = ris_io::read_vec3(f)?.into();
+
+        // swizzle components as my quaternions are defined different to 3DGS
         let Vec4(r, x, y, z) = ris_io::read_vec4(f)?;
-        let rotation = Quat(x, y, z, r);
+        let rotation = Quat(x, y, z, r).into();
 
         let v = PlyVertex {
             position,
@@ -73,16 +76,17 @@ impl Ply {
         let addr = index * std::mem::size_of::<Ply>();
         ris_io::seek(f, SeekFrom::Start(addr as u64))?;
 
-        ris_io::write_vec3(f, v.position)?;
-        ris_io::write_vec3(f, v.normal)?;
-        ris_io::write_vec3(f, v.f_dc)?;
+        ris_io::write_vec3(f, v.position.into())?;
+        ris_io::write_vec3(f, v.normal.into())?;
+        ris_io::write_vec3(f, v.f_dc.into())?;
         for &x in v.f_rest.iter() {
             ris_io::write_f32(f, x)?;
         }
         ris_io::write_f32(f, v.opacity)?;
-        ris_io::write_vec3(f, v.scale)?;
+        ris_io::write_vec3(f, v.scale.into())?;
 
-        let Quat(x, y, z, r) = v.rotation;
+        // swizzle components as my quaternions are defined different to 3DGS
+        let Quat(x, y, z, r) = v.rotation.into();
         ris_io::write_vec4(f, Vec4(r, x, y, z))?;
 
         Ok(())
@@ -188,14 +192,14 @@ pub fn import(path: impl AsRef<Path>) -> RisResult<Splat> {
     let payload_addr = ris_io::seek(f, SeekFrom::Current(0))?;
     let end_addr = ris_io::seek(f, SeekFrom::End(0))?;
 
-    //let expected_size = vertex_count * std::mem::size_of::<PlyVertex>();
-    //let actual_size = (end_addr - payload_addr) as usize;
-    //ris_error::assert!(
-    //    expected_size == actual_size,
-    //    "expected {} to be equal to {}",
-    //    expected_size,
-    //    actual_size,
-    //)?;
+    let expected_size = vertex_count * std::mem::size_of::<PlyVertex>();
+    let actual_size = (end_addr - payload_addr) as usize;
+    ris_error::assert!(
+        expected_size == actual_size,
+        "expected {} to be equal to {}",
+        expected_size,
+        actual_size,
+    )?;
 
     let fat_ptr = FatPtr::begin_end(payload_addr, end_addr)?;
     let data = ris_io::read_at(f, fat_ptr)?;
@@ -213,23 +217,53 @@ pub fn import(path: impl AsRef<Path>) -> RisResult<Splat> {
             time_since_last_log = now;
         }
 
-        let v = ply.get(i)?;
-        let r = affine::rotation(v.rotation);
-        let s = affine::scale(v.scale);
+        //let v = ply.get(i)?;
+        //let r = affine::rotation(v.rotation.into());
+        //let s = affine::scale(v.scale.into());
+        //let sigma = r * s * s.transpose() * r.transpose();
+
+        //if i == 0 {
+        //    ris_log::debug!("mean: {:?}", v.position);
+        //    ris_log::debug!("rotation: {:?}", v.rotation);
+        //    ris_log::debug!("scale: {:?}", v.scale);
+        //    ris_log::debug!("sigma: {:?}", sigma);
+        //}
+
+        //let v = Gaussian3D {
+        //    mean: v.position.into(),
+        //    covariance: sigma,
+        //};
+        //splat.push(v);
+
+        // TODO debug
+        let r = affine::rotation(Quat::IDENTITY);
+        let s = affine::scale(Vec3::new(0.1));
         let sigma = r * s * s.transpose() * r.transpose();
-
-        if i == 0 {
-            ris_log::debug!("mean: {:?}", v.position);
-            ris_log::debug!("rotation: {:?}", v.rotation);
-            ris_log::debug!("scale: {:?}", v.scale);
-            ris_log::debug!("sigma: {:?}", sigma);
-        }
-
-        let v = SplatVertex {
-            mean: v.position,
+        let v1 = Gaussian3D {
+            mean: Vec3(1.0, 0.0, 0.0),
             covariance: sigma,
         };
-        splat.push(v);
+
+        let r = affine::rotation(Quat::IDENTITY);
+        let s = affine::scale(Vec3(0.1, 0.2, 0.3));
+        let sigma = r * s * s.transpose() * r.transpose();
+        let v2 = Gaussian3D {
+            mean: Vec3(0.0, 1.0, 0.0),
+            covariance: sigma,
+        };
+
+        let r = affine::rotation(Quat::from_angle_axis(f32::consts::FRAC_PI_2, Vec3::RIGHT));
+        let s = affine::scale(Vec3(0.1, 0.2, 0.3));
+        let sigma = r * s * s.transpose() * r.transpose();
+        let v3 = Gaussian3D {
+            mean: Vec3(0.0, 0.0, 1.0),
+            covariance: sigma,
+        };
+
+        splat.push(v1);
+        splat.push(v2);
+        splat.push(v3);
+        break;
     }
 
     Ok(splat)

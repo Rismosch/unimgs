@@ -2,6 +2,8 @@ use ash::vk;
 
 use ris_error::prelude::*;
 
+use crate::transient_command::TransientCommandArgs;
+
 #[derive(Debug)]
 pub struct Buffer {
     pub buffer: vk::Buffer,
@@ -51,6 +53,40 @@ impl Buffer {
             vk::MemoryPropertyFlags::HOST_VISIBLE,
             physical_device_memory_properties,
         )
+    }
+
+    pub fn alloc_local_with_data<T: Copy>(
+        transient_command_args: TransientCommandArgs,
+        data: impl AsRef<[T]>,
+        usage: vk::BufferUsageFlags,
+        physical_device_memory_properties: vk::PhysicalDeviceMemoryProperties,
+    ) -> RisResult<Self> {
+        let device = transient_command_args.device.clone();
+        let data = data.as_ref();
+
+        let staging = Self::alloc_staging(
+            &device,
+            std::mem::size_of_val(data),
+            physical_device_memory_properties,
+        )?;
+
+        let buffer = Self::alloc_local(
+            &device,
+            std::mem::size_of_val(data),
+            vk::BufferUsageFlags::TRANSFER_DST | usage,
+            physical_device_memory_properties,
+        )?;
+
+        crate::io::write_to_buffer(crate::io::Args {
+            transient_command_args,
+            values: data,
+            gpu_object: &buffer,
+            staging: &staging,
+        })?;
+
+        unsafe {staging.free(&device)};
+
+        return Ok(buffer);
     }
 
     pub fn alloc(

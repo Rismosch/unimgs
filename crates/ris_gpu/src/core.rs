@@ -6,6 +6,8 @@ use sdl2::video::Window;
 
 use ris_error::prelude::*;
 
+use crate::transient_command::TransientCommandArgs;
+
 use super::debug::Debugger;
 use super::suitable_device::SuitableDevice;
 use super::swapchain::Swapchain;

@@ -11,6 +11,7 @@ use ris_gpu::frames_in_flight::FramesInFlight;
 use ris_gpu::frames_in_flight::RendererRegisterer;
 use ris_math::camera::Camera;
 
+use crate::splat_renderer::SplatRenderArgs;
 use crate::scene_renderer::SceneRenderer;
 use crate::scene_renderer::SceneRendererArgs;
 use crate::splat_renderer::Splat;
@@ -248,9 +249,20 @@ impl GpuFrame {
         };
         let scene_command_buffer = self.renderer.scene.draw(scene_args)?;
 
+        // splat
+        let splat_args = SplatRenderArgs {
+            core: &self.core,
+            swapchain_entry,
+            window_drawable_size,
+            camera: &args.camera,
+            frame_in_flight,
+        };
+        let splat_graphics_command_buffer = self.renderer.splat.draw(splat_args)?;
+
         // end command buffer and submit
         let graphics_command_buffers = vec![
             scene_command_buffer,
+            splat_graphics_command_buffer,
         ];
 
         let submit_info = vk::SubmitInfo::builder()

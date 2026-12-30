@@ -72,11 +72,13 @@ impl std::fmt::Display for ShaderKind {
     }
 }
 
+#[derive(Debug)]
 struct ShaderStage {
     kind: ShaderKind,
     source: Option<String>,
 }
 
+#[derive(Debug)]
 struct Shader {
     vert: ShaderStage,
     geom: ShaderStage,
@@ -455,6 +457,7 @@ fn preproc_fail<T>(message: &str, file: &str, line: usize) -> RisResult<T> {
     ris_error::new!("preproc assert failed: {} in {}:{}", message, file, line,)
 }
 
+#[derive(Debug)]
 struct ResolveIncludeArgs<'a> {
     current_region: &'a Region,
     shader: &'a mut Shader,
@@ -632,6 +635,7 @@ fn add_content(
             shader.vert.push(content, define_map);
             shader.geom.push(content, define_map);
             shader.frag.push(content, define_map);
+            shader.comp.push(content, define_map);
         }
         Region::Shader(ShaderKind::Vertex) => shader.vert.push(content, define_map),
         Region::Shader(ShaderKind::Geometry) => shader.geom.push(content, define_map),

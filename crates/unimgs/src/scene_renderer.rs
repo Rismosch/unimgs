@@ -402,13 +402,18 @@ impl SceneRenderer {
         // pseudocode of how blending with vk::PipelineColorBlendAttachmentState works:
         //
         //     if (blend_enable) {
-        //         final_color.rgb = (src_color_blend_factor * new_color.rgb) <color_blend_op> (dst_color_blend_factor * old_color.rgb);
-        //         final_color.a = (src_alpha_blend_factor * new_color.a) <alpha_blend_op> (dst_alpha_blend_factor * old_color.a);
+        //         src_rgb = src_color_blend_factor * src.rgb;
+        //         dst_rgb = dst_color_blend_factor * dst.rgb;
+        //         src_a = src_alpha_blend_factor * src.a;
+        //         dst_a = dst_alpha_blend_factor * dst.a;
+        //
+        //         color.rgb = src_rgb <color_blend_op> dst_rgb;
+        //         color.a = src_a <alpha_blend_op> dst_a;
         //     } else {
-        //         final_color = new_color;
+        //         color = src;
         //     }
         //
-        //     final_color = final_color & color_write_mask;
+        //     color = color & color_write_mask;
 
         let color_blend_attachment_states = [vk::PipelineColorBlendAttachmentState {
             blend_enable: vk::FALSE,
