@@ -15,7 +15,7 @@ cargo run -r -- [splat/gltf ...]
 # TODO 3DGS
 - [x] Define Gaussian data representation
 - [x] Load a basic PLY 3DGS file
-- [ ] Project Gaussians and calculate 2D covariance
+- [x] Project Gaussians and calculate 2D covariance
 - [ ] Frustum culling and bounding rectangles
 - [ ] Tile assignment
 - [ ] Depth sorting / radix sort

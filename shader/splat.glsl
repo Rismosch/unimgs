@@ -49,7 +49,7 @@ void main() {
     }
 
     float G = exp(power);
-    float alpha = 1.0 * G;
+    float alpha = 1.0 * G; // use g.opacity here
 
     out_color = vec4(alpha, 0.0, 0.0, alpha);
 }

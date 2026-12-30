@@ -123,10 +123,13 @@ pub trait ByteColor<const N: usize>: Color<N> {
 // structs
 //==============================================================================
 
+// std430 vector types
+
 /// r: red
 /// g: green
 /// b: blue
 #[derive(Debug, Default, Clone, Copy)]
+#[repr(C, align(16))]
 pub struct Rgb(pub f32, pub f32, pub f32);
 
 /// OK LAB by Björn Ottoson: <https://bottosson.github.io/posts/oklab/>
@@ -135,6 +138,7 @@ pub struct Rgb(pub f32, pub f32, pub f32);
 /// a: how green/red the color is
 /// b: how blue/yellow the color is
 #[derive(Debug, Default, Clone, Copy)]
+#[repr(C, align(16))]
 pub struct OkLab(pub f32, pub f32, pub f32);
 
 /// OK LAB by Björn Ottoson: <https://bottosson.github.io/posts/oklab/>
@@ -143,6 +147,7 @@ pub struct OkLab(pub f32, pub f32, pub f32);
 /// c: chroma / saturation
 /// h: hue
 #[derive(Debug, Default, Clone, Copy)]
+#[repr(C, align(16))]
 pub struct OkLch(pub f32, pub f32, pub f32);
 
 /// r: red
@@ -150,6 +155,7 @@ pub struct OkLch(pub f32, pub f32, pub f32);
 /// b: blue
 /// a: alpha
 #[derive(Debug, Default, Clone, Copy)]
+#[repr(C, align(16))]
 pub struct Rgba(pub f32, pub f32, pub f32, pub f32);
 
 /// OK LAB by Björn Ottoson: <https://bottosson.github.io/posts/oklab/>
@@ -159,6 +165,7 @@ pub struct Rgba(pub f32, pub f32, pub f32, pub f32);
 /// b: how blue/yellow the color is
 /// a: alpha
 #[derive(Debug, Default, Clone, Copy)]
+#[repr(C, align(16))]
 pub struct OkLaba(pub f32, pub f32, pub f32, pub f32);
 
 /// OK LAB by Björn Ottoson: <https://bottosson.github.io/posts/oklab/>
@@ -168,6 +175,7 @@ pub struct OkLaba(pub f32, pub f32, pub f32, pub f32);
 /// h: hue
 /// a: alpha
 #[derive(Debug, Default, Clone, Copy)]
+#[repr(C, align(16))]
 pub struct OkLcha(pub f32, pub f32, pub f32, pub f32);
 
 //==============================================================================

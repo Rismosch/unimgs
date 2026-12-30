@@ -501,7 +501,7 @@ impl SplatRenderer {
                 .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
                 .color_blend_op(vk::BlendOp::ADD)
                 .src_alpha_blend_factor(vk::BlendFactor::ONE)
-                .dst_alpha_blend_factor(vk::BlendFactor::ZERO)
+                .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
                 .alpha_blend_op(vk::BlendOp::ADD)
                 .color_write_mask(vk::ColorComponentFlags::RGBA)
                 .build();
@@ -640,12 +640,6 @@ impl SplatRenderer {
         )?;
 
         debugger.set_name(device, splat_data.buffer, "splat_data")?;
-
-        let test = splat.as_ptr() as *const f32;
-        for i in 0..16 {
-            let value = unsafe { *test.add(i) };
-            ris_log::debug!("test {}", value);
-        }
 
         ris_log::info!(
             "write splat to gpu... (this may take a bit if the splat is large, be patient)"

@@ -13,15 +13,14 @@ use ris_math::vector::Vec4;
 use crate::splat_renderer::Gaussian3D;
 use crate::splat_renderer::Splat;
 
-const F_REST_LEN: usize = 45;
+const SH_COEFFICIENT_LEN: usize = 16;
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
 pub struct PlyVertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
-    pub f_dc: [f32; 3],
-    pub f_rest: [f32; F_REST_LEN],
+    pub sh_coefficients: [[f32; 3]; SH_COEFFICIENT_LEN],
     pub opacity: f32,
     pub scale: [f32; 3],
     pub rotation: [f32; 4],
@@ -45,10 +44,12 @@ impl Ply {
 
         let position = ris_io::read_vec3(f)?.into();
         let normal = ris_io::read_vec3(f)?.into();
-        let f_dc = ris_io::read_vec3(f)?.into();
-        let mut f_rest = [0.0; F_REST_LEN];
-        for x in f_rest.iter_mut() {
-            *x = ris_io::read_f32(f)?;
+        let mut sh_coefficients = [[0.0; 3]; SH_COEFFICIENT_LEN];
+        for x in sh_coefficients.iter_mut() {
+            let Vec3(r, g, b) = ris_io::read_vec3(f)?;
+            x[0] = r;
+            x[1] = g;
+            x[2] = b;
         }
         let opacity = ris_io::read_f32(f)?;
         let scale = ris_io::read_vec3(f)?.into();
@@ -60,8 +61,7 @@ impl Ply {
         let v = PlyVertex {
             position,
             normal,
-            f_dc,
-            f_rest,
+            sh_coefficients,
             opacity,
             scale,
             rotation,
@@ -78,9 +78,8 @@ impl Ply {
 
         ris_io::write_vec3(f, v.position.into())?;
         ris_io::write_vec3(f, v.normal.into())?;
-        ris_io::write_vec3(f, v.f_dc.into())?;
-        for &x in v.f_rest.iter() {
-            ris_io::write_f32(f, x)?;
+        for &x in v.sh_coefficients.iter() {
+            ris_io::write_vec3(f, x.into())?;
         }
         ris_io::write_f32(f, v.opacity)?;
         ris_io::write_vec3(f, v.scale.into())?;
@@ -226,13 +225,6 @@ pub fn import(path: impl AsRef<Path>) -> RisResult<Splat> {
         //let r = affine::rotation(v.rotation.into());
         //let s = affine::scale(v.scale.into());
         //let sigma = r * s * s.transpose() * r.transpose();
-
-        //if i == 0 {
-        //    ris_log::debug!("mean: {:?}", v.position);
-        //    ris_log::debug!("rotation: {:?}", v.rotation);
-        //    ris_log::debug!("scale: {:?}", v.scale);
-        //    ris_log::debug!("sigma: {:?}", sigma);
-        //}
 
         //let v = Gaussian3D {
         //    mean: v.position.into(),
