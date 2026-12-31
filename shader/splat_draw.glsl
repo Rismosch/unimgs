@@ -1,6 +1,6 @@
 #ris_glsl 450 vertex fragment
 
-#include gaussian_definitions.glsl
+#include splat_definitions.glsl
 
 #vertex
 
@@ -16,9 +16,13 @@ layout(set = 0, binding = 0) uniform UniformBufferObject {
     uint screen_height;
 } ubo;
 
-layout(std430, binding = 1) readonly buffer ProjectedSSBO {
+layout(std430, binding = 1) readonly buffer SplatSSBO {
+    Gaussian3D gaussians[];
+} splat3D;
+
+layout(std430, binding = 2) readonly buffer ProjectedSSBO {
     Gaussian2D gaussians[];
-} projected;
+} splat2D;
 
 layout(location = 0) out vec4 out_color;
 
@@ -36,12 +40,15 @@ void main() {
         (uv.y + 1.0) * 0.5 * ubo.screen_height
     );
 
-    Gaussian2D g = projected.gaussians[0];
+    int idx = 0;
 
-    vec2 d = pixel - g.mean;
+    Gaussian3D g3d = splat3D.gaussians[idx];
+    Gaussian2D g2d = splat2D.gaussians[idx];
+
+    vec2 d = pixel - g2d.mean;
     float power = -0.5 * dot(
         d,
-        inverse(g.covariance) * d
+        inverse(g2d.covariance) * d
     );
 
     if (power < -4.5) {
@@ -49,7 +56,7 @@ void main() {
     }
 
     float G = exp(power);
-    float alpha = 1.0 * G; // use g.opacity here
+    float alpha = g3d.opacity * G;
 
-    out_color = vec4(alpha, 0.0, 0.0, alpha);
+    out_color = vec4(g2d.color, alpha);
 }

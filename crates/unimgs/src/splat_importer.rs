@@ -6,14 +6,17 @@ use std::path::Path;
 use ris_error::prelude::*;
 use ris_io::FatPtr;
 use ris_math::affine;
+use ris_math::color::Color;
+use ris_math::color::Rgb;
 use ris_math::quaternion::Quat;
+use ris_math::vector::Vec2;
 use ris_math::vector::Vec3;
 use ris_math::vector::Vec4;
 
 use crate::splat_renderer::Gaussian3D;
 use crate::splat_renderer::Splat;
 
-const SH_COEFFICIENT_LEN: usize = 16;
+pub const SH_COEFFICIENT_LEN: usize = 16;
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
@@ -236,30 +239,53 @@ pub fn import(path: impl AsRef<Path>) -> RisResult<Splat> {
         let r = affine::rotation(Quat::IDENTITY);
         let s = affine::scale(Vec3::new(0.1));
         let sigma = r * s * s.transpose() * r.transpose();
-        let v1 = Gaussian3D {
+        let v = Gaussian3D {
             mean: Vec3(1.0, 0.0, 0.0),
             covariance: sigma,
-        };
+            sh: [
+                Rgb(0.0, 0.0, 0.0),
+                Rgb(0.0, -2.0, 0.0),
+                Rgb(0.0, 0.0, 2.0),
+                Rgb(-2.0, 0.0, 0.0),
 
-        let r = affine::rotation(Quat::IDENTITY);
-        let s = affine::scale(Vec3(0.1, 0.2, 0.3));
-        let sigma = r * s * s.transpose() * r.transpose();
-        let v2 = Gaussian3D {
-            mean: Vec3(0.0, 1.0, 0.0),
-            covariance: sigma,
-        };
+                Rgb(2.0, 0.0, 0.0),
+                Rgb(0.0, 2.0, 0.0),
+                Rgb(0.0, 0.0, 2.0),
+                Rgb(2.0, 0.0, 0.0),
+                Rgb(0.0, 2.0, 0.0),
 
-        let r = affine::rotation(Quat::from_angle_axis(f32::consts::FRAC_PI_2, Vec3::RIGHT));
-        let s = affine::scale(Vec3(0.1, 0.2, 0.3));
-        let sigma = r * s * s.transpose() * r.transpose();
-        let v3 = Gaussian3D {
-            mean: Vec3(0.0, 0.0, 1.0),
-            covariance: sigma,
+                Rgb(2.0, 0.0, 0.0),
+                Rgb(0.0, 2.0, 0.0),
+                Rgb(0.0, 0.0, 2.0),
+                Rgb(2.0, 0.0, 0.0),
+                Rgb(0.0, 2.0, 0.0),
+                Rgb(0.0, 0.0, 2.0),
+                Rgb(2.0, 0.0, 0.0),
+            ],
+            opacity: 1.0,
         };
+        splat.push(v);
 
-        splat.push(v1);
-        splat.push(v2);
-        splat.push(v3);
+        //let r = affine::rotation(Quat::IDENTITY);
+        //let s = affine::scale(Vec3(0.1, 0.2, 0.3));
+        //let sigma = r * s * s.transpose() * r.transpose();
+        //let v = Gaussian3D {
+        //    mean: Vec3(0.0, 1.0, 0.0),
+        //    covariance: sigma,
+        //    opacity: 1.0,
+        //};
+        //splat.push(v);
+
+        //let r = affine::rotation(Quat::from_angle_axis(f32::consts::FRAC_PI_2, Vec3::RIGHT));
+        //let s = affine::scale(Vec3(0.1, 0.2, 0.3));
+        //let sigma = r * s * s.transpose() * r.transpose();
+        //let v = Gaussian3D {
+        //    mean: Vec3(0.0, 0.0, 1.0),
+        //    covariance: sigma,
+        //    opacity: 0.5,
+        //};
+        //splat.push(v);
+
         break;
     }
 

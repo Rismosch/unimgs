@@ -19,8 +19,8 @@ cargo run -r -- [splat/gltf ...]
 - [ ] Frustum culling and bounding rectangles
 - [ ] Tile assignment
 - [ ] Depth sorting / radix sort
-- [ ] Quad rendering and alpha blending
-- [ ] Spherical harmonics
+- [x] Quad rendering and alpha blending
+- [x] Spherical harmonics
 - [ ] Debugging, validation, optimization
 
 # TODO UniMGS

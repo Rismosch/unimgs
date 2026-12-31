@@ -16,6 +16,7 @@ use ris_gpu::swapchain::SwapchainEntry;
 use ris_gpu::transient_command::TransientCommandArgs;
 use ris_io::FatPtr;
 use ris_math::camera::Camera;
+use ris_math::color::Rgb;
 use ris_math::matrix::Mat2;
 use ris_math::matrix::Mat3;
 use ris_math::matrix::Mat4;
@@ -46,6 +47,8 @@ pub const VERTEX_ATTRIBUTE_DESCRIPTIONS: [vk::VertexInputAttributeDescription; 1
 pub struct Gaussian3D {
     pub mean: Vec3,
     pub covariance: Mat3,
+    pub sh: [Rgb; crate::splat_importer::SH_COEFFICIENT_LEN],
+    pub opacity: f32,
 }
 
 #[derive(Default, Debug, Clone, Copy)]
@@ -53,6 +56,7 @@ pub struct Gaussian3D {
 pub struct Gaussian2D {
     pub mean: Vec2,
     pub covariance: Mat2,
+    pub color: Rgb,
 }
 
 pub type Splat = Vec<Gaussian3D>;
@@ -74,6 +78,7 @@ pub struct PreprocessUBO {
     pub gaussian_count: u32,
     pub screen_width: u32,
     pub screen_height: u32,
+    pub camera_pos: Vec3,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -307,6 +312,12 @@ impl SplatRenderer {
                     .stage_flags(vk::ShaderStageFlags::FRAGMENT)
                     .build(),
                 vk::DescriptorSetLayoutBinding::builder()
+                    .binding(2)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .descriptor_count(1)
+                    .stage_flags(vk::ShaderStageFlags::FRAGMENT)
+                    .build(),
+                vk::DescriptorSetLayoutBinding::builder()
                     .binding(1)
                     .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
                     .descriptor_count(1)
@@ -325,6 +336,10 @@ impl SplatRenderer {
             let descriptor_pool_sizes = [
                 vk::DescriptorPoolSize {
                     ty: vk::DescriptorType::UNIFORM_BUFFER,
+                    descriptor_count: FRAMES_IN_FLIGHT as u32,
+                },
+                vk::DescriptorPoolSize {
+                    ty: vk::DescriptorType::STORAGE_BUFFER,
                     descriptor_count: FRAMES_IN_FLIGHT as u32,
                 },
                 vk::DescriptorPoolSize {
@@ -378,9 +393,9 @@ impl SplatRenderer {
             .parent()
             .unwrap();
         let dir = PathBuf::from(&root).join("target").join("shader");
-        let cs_path = dir.join("preprocess.comp.spv");
-        let vs_path = dir.join("splat.vert.spv");
-        let fs_path = dir.join("splat.frag.spv");
+        let cs_path = dir.join("splat_preprocess.comp.spv");
+        let vs_path = dir.join("splat_draw.vert.spv");
+        let fs_path = dir.join("splat_draw.frag.spv");
 
         let cs_bytes = std::fs::read(cs_path)?;
         let vs_bytes = std::fs::read(vs_path)?;
@@ -866,6 +881,7 @@ impl SplatRenderer {
                 gaussian_count: self.splat.len() as u32,
                 screen_width: window_drawable_size.0,
                 screen_height: window_drawable_size.1,
+                camera_pos: camera.position,
             }];
 
             ris_gpu::io::write_to_mapped_memory(
@@ -1030,6 +1046,12 @@ impl SplatRenderer {
                 vk::WriteDescriptorSet::builder()
                     .dst_set(descriptor.set)
                     .dst_binding(1)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&[self.splat_data.descriptor_info()])
+                    .build(),
+                vk::WriteDescriptorSet::builder()
+                    .dst_set(descriptor.set)
+                    .dst_binding(2)
                     .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
                     .buffer_info(&[projected_data.descriptor_info()])
                     .build(),

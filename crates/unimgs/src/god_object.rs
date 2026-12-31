@@ -14,7 +14,7 @@ use crate::gpu_frame::GpuFrame;
 use crate::gpu_frame::Renderer;
 use crate::keyboard::Keyboard;
 
-const SHADERS: &[&str] = &["default.glsl", "preprocess.glsl", "splat.glsl"];
+const SHADERS: &[&str] = &["default.glsl", "splat_preprocess.glsl", "splat_draw.glsl"];
 
 pub struct GodObject {
     // sdl2
