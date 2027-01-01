@@ -240,7 +240,7 @@ pub fn import(path: impl AsRef<Path>) -> RisResult<Splat> {
         let s = affine::scale(Vec3::new(0.1));
         let sigma = r * s * s.transpose() * r.transpose();
         let v = Gaussian3D {
-            mean: Vec3(1.0, 0.0, 0.0),
+            mean: Vec3(1.0, 1.0, 0.0),
             covariance: sigma,
             sh: [
                 Rgb(0.0, 0.0, 0.0),
@@ -265,27 +265,6 @@ pub fn import(path: impl AsRef<Path>) -> RisResult<Splat> {
             opacity: 1.0,
         };
         splat.push(v);
-
-        //let r = affine::rotation(Quat::IDENTITY);
-        //let s = affine::scale(Vec3(0.1, 0.2, 0.3));
-        //let sigma = r * s * s.transpose() * r.transpose();
-        //let v = Gaussian3D {
-        //    mean: Vec3(0.0, 1.0, 0.0),
-        //    covariance: sigma,
-        //    opacity: 1.0,
-        //};
-        //splat.push(v);
-
-        //let r = affine::rotation(Quat::from_angle_axis(f32::consts::FRAC_PI_2, Vec3::RIGHT));
-        //let s = affine::scale(Vec3(0.1, 0.2, 0.3));
-        //let sigma = r * s * s.transpose() * r.transpose();
-        //let v = Gaussian3D {
-        //    mean: Vec3(0.0, 0.0, 1.0),
-        //    covariance: sigma,
-        //    opacity: 0.5,
-        //};
-        //splat.push(v);
-
         break;
     }
 

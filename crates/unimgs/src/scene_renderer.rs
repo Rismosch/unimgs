@@ -15,6 +15,7 @@ use ris_gpu::swapchain::SwapchainEntry;
 use ris_gpu::transient_command::TransientCommandArgs;
 use ris_io::FatPtr;
 use ris_math::camera::Camera;
+use ris_math::camera::OneIs;
 use ris_math::matrix::Mat4;
 use ris_math::vector::Vec2;
 use ris_math::vector::Vec3;
@@ -402,7 +403,7 @@ impl SceneRenderer {
             flags: vk::PipelineDepthStencilStateCreateFlags::empty(),
             depth_test_enable: vk::TRUE,
             depth_write_enable: vk::TRUE,
-            depth_compare_op: vk::CompareOp::GREATER,
+            depth_compare_op: vk::CompareOp::LESS,
             depth_bounds_test_enable: vk::FALSE,
             stencil_test_enable: vk::FALSE,
             front: stencil_op_state,
@@ -777,7 +778,7 @@ impl SceneRenderer {
                 },
                 vk::ClearValue {
                     depth_stencil: vk::ClearDepthStencilValue {
-                        depth: 0.0,
+                        depth: 1.0,
                         stencil: 0,
                     },
                 },
@@ -829,8 +830,8 @@ impl SceneRenderer {
             device.cmd_set_scissor(command_buffer, 0, &scissors);
 
             let ubo = [UniformBufferObject {
-                view: camera.view_matrix(),
-                proj: camera.projection_matrix(),
+                view: camera.view(),
+                proj: camera.proj(OneIs::Far),
             }];
 
             ris_gpu::io::write_to_mapped_memory(

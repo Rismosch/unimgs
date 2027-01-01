@@ -16,6 +16,7 @@ use ris_gpu::swapchain::SwapchainEntry;
 use ris_gpu::transient_command::TransientCommandArgs;
 use ris_io::FatPtr;
 use ris_math::camera::Camera;
+use ris_math::camera::OneIs;
 use ris_math::color::Rgb;
 use ris_math::matrix::Mat2;
 use ris_math::matrix::Mat3;
@@ -73,6 +74,7 @@ struct ScreenSpaceMesh {
 #[repr(C)]
 pub struct PreprocessUBO {
     pub view: Mat4,
+    pub proj: Mat4,
     pub focal: Vec2,
     pub tan_fov: Vec2,
     pub gaussian_count: u32,
@@ -83,7 +85,7 @@ pub struct PreprocessUBO {
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
-pub struct GraphicsUBO {
+pub struct DrawUBO {
     pub screen_width: u32,
     pub screen_height: u32,
 }
@@ -96,7 +98,7 @@ pub struct Descriptor<T> {
 
 pub struct SplatFrame {
     compute_descriptor: Descriptor<PreprocessUBO>,
-    graphics_descriptor: Descriptor<GraphicsUBO>,
+    graphics_descriptor: Descriptor<DrawUBO>,
     projected_data: Buffer,
 }
 
@@ -500,7 +502,7 @@ impl SplatRenderer {
             let depth_stencil_state = vk::PipelineDepthStencilStateCreateInfo::builder()
                 .depth_test_enable(false)
                 .depth_write_enable(false)
-                .depth_compare_op(vk::CompareOp::GREATER)
+                .depth_compare_op(vk::CompareOp::ALWAYS)
                 .depth_bounds_test_enable(false)
                 .stencil_test_enable(false)
                 .front(stencil_op_state)
@@ -759,7 +761,7 @@ impl SplatRenderer {
             // graphics
             let graphics_descriptor = Buffer::alloc(
                 device,
-                std::mem::size_of::<GraphicsUBO>(),
+                std::mem::size_of::<DrawUBO>(),
                 vk::BufferUsageFlags::UNIFORM_BUFFER,
                 vk::MemoryPropertyFlags::HOST_VISIBLE,
                 physical_device_memory_properties,
@@ -772,7 +774,7 @@ impl SplatRenderer {
                     vk::WHOLE_SIZE,
                     vk::MemoryMapFlags::empty(),
                 )
-            }? as *mut GraphicsUBO;
+            }? as *mut DrawUBO;
 
             // other
             let projected_data = Buffer::alloc_local(
@@ -875,7 +877,8 @@ impl SplatRenderer {
             let tan_fov = Vec2(tan_fovx, tan_fovy);
 
             let ubo = [PreprocessUBO {
-                view: camera.view_matrix(),
+                view: camera.view(),
+                proj: camera.proj(OneIs::Far),
                 focal,
                 tan_fov,
                 gaussian_count: self.splat.len() as u32,
@@ -1024,7 +1027,7 @@ impl SplatRenderer {
             device.cmd_set_viewport(command_buffer, 0, &viewports);
             device.cmd_set_scissor(command_buffer, 0, &scissors);
 
-            let ubo = [GraphicsUBO {
+            let ubo = [DrawUBO {
                 screen_width: window_drawable_size.0,
                 screen_height: window_drawable_size.1,
             }];

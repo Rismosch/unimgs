@@ -6,8 +6,11 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use shaderc::CompilationArtifact;
+use shaderc::OptimizationLevel;
 
 use ris_error::prelude::*;
+
+const OPTIMIZATION_LEVEL: OptimizationLevel = OptimizationLevel::Zero;
 
 pub const IN_EXT_GLSL: &str = "glsl";
 pub const OUT_EXT_VERT: &str = "vert.spv";

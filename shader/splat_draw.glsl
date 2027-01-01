@@ -1,5 +1,6 @@
 #ris_glsl 450 vertex fragment
 
+#include util/util.glsl
 #include splat_definitions.glsl
 
 #vertex
@@ -20,7 +21,7 @@ layout(std430, binding = 1) readonly buffer SplatSSBO {
     Gaussian3D gaussians[];
 } splat3D;
 
-layout(std430, binding = 2) readonly buffer ProjectedSSBO {
+layout(std430, binding = 2) readonly buffer PreprocessedSSBO {
     Gaussian2D gaussians[];
 } splat2D;
 
@@ -36,8 +37,10 @@ void main() {
 void main() {
     vec2 uv = vec2(in_vertex);
     vec2 pixel = vec2(
-        (uv.x + 1.0) * 0.5 * ubo.screen_width,
-        (uv.y + 1.0) * 0.5 * ubo.screen_height
+        //(uv.x + 1.0) * 0.5 * ubo.screen_width,
+        //(uv.y + 1.0) * 0.5 * ubo.screen_height
+        ndc_to_pix(uv.x, ubo.screen_width),
+        ndc_to_pix(uv.y, ubo.screen_height)
     );
 
     int idx = 0;
@@ -48,7 +51,7 @@ void main() {
     vec2 d = pixel - g2d.mean;
     float power = -0.5 * dot(
         d,
-        inverse(g2d.covariance) * d
+        g2d.conic * d
     );
 
     if (power < -4.5) {

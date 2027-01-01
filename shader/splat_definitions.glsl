@@ -9,7 +9,7 @@ struct Gaussian3D {
 
 struct Gaussian2D {
     vec2 mean;
-    mat2 covariance;
+    mat2 conic;
     vec3 color;
 };
 

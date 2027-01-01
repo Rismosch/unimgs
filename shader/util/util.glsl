@@ -12,3 +12,8 @@ float choose(bool a, float x, float y) {
     return mix(y, x, a);
 }
 
+
+/// converts ndc [-1..1] to pixel [0..S], assuming pixel centers as origins
+float ndc_to_pix(float v, uint S) {
+    return ((v + 1.0f) * S - 1.0f) * 0.5f;
+}
