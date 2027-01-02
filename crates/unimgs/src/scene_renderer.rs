@@ -13,9 +13,9 @@ use ris_gpu::frames_in_flight::RendererId;
 use ris_gpu::frames_in_flight::RendererRegisterer;
 use ris_gpu::swapchain::SwapchainEntry;
 use ris_gpu::transient_command::TransientCommandArgs;
+use ris_gpu::util;
 use ris_io::FatPtr;
 use ris_math::camera::Camera;
-use ris_math::camera::OneIs;
 use ris_math::matrix::Mat4;
 use ris_math::vector::Vec2;
 use ris_math::vector::Vec3;
@@ -162,6 +162,7 @@ impl SceneRenderer {
     pub fn alloc(
         core: &VulkanCore,
         renderer_registerer: &mut RendererRegisterer,
+        camera: &Camera,
     ) -> RisResult<Self> {
         ris_log::info!("building scene renderer...");
 
@@ -403,7 +404,7 @@ impl SceneRenderer {
             flags: vk::PipelineDepthStencilStateCreateFlags::empty(),
             depth_test_enable: vk::TRUE,
             depth_write_enable: vk::TRUE,
-            depth_compare_op: vk::CompareOp::LESS,
+            depth_compare_op: util::depth_compare_op(camera),
             depth_bounds_test_enable: vk::FALSE,
             stencil_test_enable: vk::FALSE,
             front: stencil_op_state,
@@ -778,7 +779,7 @@ impl SceneRenderer {
                 },
                 vk::ClearValue {
                     depth_stencil: vk::ClearDepthStencilValue {
-                        depth: 1.0,
+                        depth: util::depth_clear_value(camera),
                         stencil: 0,
                     },
                 },
@@ -831,7 +832,7 @@ impl SceneRenderer {
 
             let ubo = [UniformBufferObject {
                 view: camera.view(),
-                proj: camera.proj(OneIs::Far),
+                proj: camera.proj(),
             }];
 
             ris_gpu::io::write_to_mapped_memory(

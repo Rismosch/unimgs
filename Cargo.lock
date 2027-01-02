@@ -81,6 +81,7 @@ dependencies = [
  "ash",
  "ris_error",
  "ris_log",
+ "ris_math",
  "ris_ptr",
  "sdl2",
  "sdl2-sys",
@@ -104,6 +105,7 @@ version = "0.1.0"
 name = "ris_math"
 version = "0.1.0"
 dependencies = [
+ "ash",
  "ris_error",
 ]
 

@@ -38,7 +38,11 @@ impl Renderer {
         }
     }
 
-    pub fn alloc(core: &VulkanCore, splat: Splat) -> RisResult<Self> {
+    pub fn alloc(
+        core: &VulkanCore,
+        splat: Splat,
+        camera: &Camera,
+    ) -> RisResult<Self> {
         let frame_in_flight_create_info = FrameInFlightCreateInfo {
             debugger: &core.debugger,
             suitable_device: &core.suitable_device,
@@ -51,9 +55,8 @@ impl Renderer {
             info: frame_in_flight_create_info,
         };
 
-        let scene = SceneRenderer::alloc(core, &mut renderer_registerer)?;
-
-        let splat = SplatRenderer::alloc(core, splat, &mut renderer_registerer)?;
+        let scene = SceneRenderer::alloc(core, &mut renderer_registerer, camera)?;
+        let splat = SplatRenderer::alloc(core, splat, &mut renderer_registerer, camera)?;
 
         let count = renderer_registerer.info.graphics_count;
         let frames_in_flight = FramesInFlight::alloc(renderer_registerer.info)?;

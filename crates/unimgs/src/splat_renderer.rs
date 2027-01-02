@@ -14,9 +14,9 @@ use ris_gpu::frames_in_flight::RendererId;
 use ris_gpu::frames_in_flight::RendererRegisterer;
 use ris_gpu::swapchain::SwapchainEntry;
 use ris_gpu::transient_command::TransientCommandArgs;
+use ris_gpu::util;
 use ris_io::FatPtr;
 use ris_math::camera::Camera;
-use ris_math::camera::OneIs;
 use ris_math::color::Rgb;
 use ris_math::matrix::Mat2;
 use ris_math::matrix::Mat3;
@@ -187,6 +187,7 @@ impl SplatRenderer {
         core: &VulkanCore,
         splat: Splat,
         renderer_registerer: &mut RendererRegisterer,
+        camera: &Camera,
     ) -> RisResult<Self> {
         let VulkanCore {
             instance,
@@ -502,7 +503,7 @@ impl SplatRenderer {
             let depth_stencil_state = vk::PipelineDepthStencilStateCreateInfo::builder()
                 .depth_test_enable(false)
                 .depth_write_enable(false)
-                .depth_compare_op(vk::CompareOp::ALWAYS)
+                .depth_compare_op(util::depth_compare_op(camera))
                 .depth_bounds_test_enable(false)
                 .stencil_test_enable(false)
                 .front(stencil_op_state)
@@ -878,7 +879,7 @@ impl SplatRenderer {
 
             let ubo = [PreprocessUBO {
                 view: camera.view(),
-                proj: camera.proj(OneIs::Far),
+                proj: camera.proj(),
                 focal,
                 tan_fov,
                 gaussian_count: self.splat.len() as u32,

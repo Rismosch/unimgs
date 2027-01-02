@@ -3,6 +3,8 @@ use std::ffi::CStr;
 use ash::vk;
 
 use ris_error::RisResult;
+use ris_math::camera::Camera;
+use ris_math::camera::ScreenspaceZ;
 
 pub fn vk_to_c_str(value: &[i8]) -> &CStr {
     unsafe { CStr::from_ptr(value.as_ptr()) }
@@ -73,5 +75,19 @@ pub fn to_vk_fat_ptr<T>(value: impl AsRef<[T]>) -> (u32, *const T) {
         (0, std::ptr::null())
     } else {
         (value.len() as u32, value.as_ptr())
+    }
+}
+
+pub fn depth_compare_op(camera: &Camera) -> vk::CompareOp {
+    match camera.screenspace_z() {
+        ScreenspaceZ::Forward => vk::CompareOp::LESS,
+        ScreenspaceZ::Backward => vk::CompareOp::GREATER,
+    }
+}
+
+pub fn depth_clear_value(camera: &Camera) -> f32 {
+    match camera.screenspace_z() {
+        ScreenspaceZ::Forward => 1.0,
+        ScreenspaceZ::Backward => 0.0,
     }
 }

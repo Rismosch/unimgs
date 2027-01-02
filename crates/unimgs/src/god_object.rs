@@ -8,6 +8,7 @@ use sdl2::keyboard::KeyboardUtil;
 use ris_error::prelude::*;
 use ris_gpu::core::VulkanCore;
 use ris_math::camera::Camera;
+use ris_math::camera::ScreenspaceZ;
 
 use crate::glsl_to_spirv_importer;
 use crate::gpu_frame::GpuFrame;
@@ -119,7 +120,9 @@ impl GodObject {
             .build()?;
 
         let vulkan_core = VulkanCore::alloc("unimgs", &window)?;
-        let renderer = Renderer::alloc(&vulkan_core, splat)?;
+
+        let camera = Camera::new(ScreenspaceZ::Backward);
+        let renderer = Renderer::alloc(&vulkan_core, splat, &camera)?;
 
         let gpu_frame = GpuFrame {
             duration_since_last_title_change: Duration::ZERO,
@@ -134,7 +137,7 @@ impl GodObject {
             keyboard_util,
             keyboard,
             gpu_frame,
-            camera: Camera::default(),
+            camera,
             event_window_resized: None,
         })
     }

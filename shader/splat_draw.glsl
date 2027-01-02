@@ -37,8 +37,6 @@ void main() {
 void main() {
     vec2 uv = vec2(in_vertex);
     vec2 pixel = vec2(
-        //(uv.x + 1.0) * 0.5 * ubo.screen_width,
-        //(uv.y + 1.0) * 0.5 * ubo.screen_height
         ndc_to_pix(uv.x, ubo.screen_width),
         ndc_to_pix(uv.y, ubo.screen_height)
     );
